@@ -5,6 +5,7 @@ import type { PlayerColor, UnitKind } from '../types/GameTypes';
 import { REBEL, hexNeighbours, hexSymbol } from '../core/HexGrid';
 import { fx, useGame, type Cell } from '../state/game';
 import { COLS, KINGDOMS, ROWS, cellToWorld } from '../theme';
+import { COARSE_POINTER } from '../scene/view';
 import { useMaps, useShapes } from './assets';
 import { FLIGHT, battle, dust, embers } from './battle';
 import { DECK_Y, groundHeight } from './map';
@@ -41,7 +42,7 @@ const MOST = 3;
 const STANDARD_SCALE = 0.95;
 /** How wide a squad's banner is, and how many CSS pixels of it there should be at least, however far the camera. */
 const FLAG = 0.5;
-const FLAG_PX = 15;
+const FLAG_PX = COARSE_POINTER ? 15 : 25;
 const MAX_GHOSTS = 64;
 const SQUADS = COLS * ROWS + MAX_GHOSTS;
 
