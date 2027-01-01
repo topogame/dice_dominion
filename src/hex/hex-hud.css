@@ -422,12 +422,16 @@
   position: relative;
   display: grid;
   align-content: center;
-  height: 70px;
+  height: calc(100% - var(--gap) * 2);
+  padding: 0 0 0 calc(var(--slant) * 0.4);
   text-align: center;
-  border: 1px solid var(--gold);
-  border-radius: 7px;
-  background: linear-gradient(180deg, rgb(56 92 150 / 0.55), rgb(21 38 70 / 0.6));
-  transition: transform 0.12s;
+  isolation: isolate;
+  --edge: var(--gold);
+  --fill: linear-gradient(180deg, #2b4673, #14233d);
+  transition: filter 0.12s;
+}
+.hx .hx-medal + .hx-choice {
+  padding: 0 calc(var(--slant) * 0.4) 0 0;
 }
 .hx-choice b {
   font-size: 20px;
@@ -438,16 +442,47 @@
   color: var(--dim);
 }
 .hx .hx-choice.is-C {
-  background: linear-gradient(180deg, rgb(140 44 24 / 0.7), rgb(62 17 11 / 0.75));
+  --fill: linear-gradient(180deg, #742917, #36110b);
 }
 .hx .hx-choice:disabled {
   opacity: 0.55;
 }
 .hx .hx-choice:not(:disabled):hover {
-  transform: translateY(-2px);
+  filter: brightness(1.18);
 }
 .hx .hx-choice:active {
-  transform: translateY(1px);
+  filter: brightness(0.9);
+}
+
+/* The body of a button in the bar. It is cut like the bar itself, pointed at the bar's ends and bevelled
+   beside the die, so that the gap between the two frames is the same all the way round. */
+.hx .hx-slab {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--edge);
+  clip-path: var(--shape);
+  --shape: polygon(0 50%, var(--slant) 0, calc(100% - var(--cut-w)) 0, 100% var(--cut-h), 100% 100%, var(--slant) 100%);
+}
+.hx .hx-slab::after {
+  content: '';
+  position: absolute;
+  inset: 1.25px;
+  background: var(--fill);
+  clip-path: var(--shape);
+}
+.hx .hx-kinds button:first-of-type .hx-slab,
+.hx .hx-medal + .hx-kinds button:last-of-type .hx-slab {
+  --shape: polygon(0 50%, var(--slant) 0, 100% 0, 100% 100%, var(--slant) 100%);
+}
+.hx .hx-kinds button:last-of-type .hx-slab,
+.hx .hx-medal + .hx-kinds button:first-of-type .hx-slab {
+  --shape: polygon(0 0, calc(100% - var(--cut-w)) 0, 100% var(--cut-h), 100% 100%, 0 100%);
+}
+/* What is right of the die mirrors what is left of it. */
+.hx .hx-medal + .hx-choice .hx-slab,
+.hx .hx-medal + .hx-kinds .hx-slab {
+  transform: scaleX(-1);
 }
 
 /* The bar sits in the middle; the big button stands by itself to its right. */
@@ -463,12 +498,18 @@
   position: relative;
   grid-column: 2;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr);
+  /* Gap between the bar's frame and the buttons in it; what follows are the bar's own slopes, moved inward by that gap. */
+  --gap: 7px;
+  --slot: 8.9px;
+  --slant: 29.8px;
+  --cut-w: 25.9px;
+  --cut-h: 19.9px;
+  grid-template-columns: minmax(0, 1fr) 216px minmax(0, 1fr);
   /* The die is taller than the bar; it must not push what stands beside it down. */
   grid-template-rows: 100%;
   align-items: center;
   height: 92px;
-  padding: 0 30px;
+  padding: 0 var(--slot);
   isolation: isolate;
 }
 .hx .hx-act {
@@ -491,10 +532,14 @@
 }
 /* Equal halves, so that the figures on the left mirror those on the right. */
 .hx-wing {
+  padding: 0 4px 0 calc(var(--slant) * 0.7);
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: center;
   justify-items: center;
+}
+.hx-medal + .hx-wing {
+  padding: 0 calc(var(--slant) * 0.7) 0 4px;
 }
 .hx-stat {
   display: grid;
@@ -1087,10 +1132,6 @@
   .hx-status {
     margin-bottom: 38px;
   }
-  .hx .hx-choice {
-    height: 42px;
-    border-radius: 5px;
-  }
   .hx .hx-choice::after {
     content: '';
     position: absolute;
@@ -1121,6 +1162,10 @@
     gap: 12px;
     padding: 4px 17px 5px;
   }
+  /* The gold button counts the points too; without the pips the message keeps to the middle. */
+  .hx-note .hx-pips {
+    display: none;
+  }
   .hx-note b {
     font-size: 15px;
     gap: 8px;
@@ -1149,9 +1194,13 @@
     padding: 0 4px 5px;
   }
   .hx-bar {
-    grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
+    --gap: 4px;
+    --slot: 4.6px;
+    --slant: 14.2px;
+    --cut-w: 9.9px;
+    --cut-h: 7.8px;
+    grid-template-columns: minmax(0, 1fr) 122px minmax(0, 1fr);
     height: 48px;
-    padding: 0 12px;
   }
   .hx-bar::before,
   .hx-bar::after {
@@ -1412,9 +1461,12 @@
 /* The kinds of squad take the place of the figures in the bar while squads are set down. */
 .hx-kinds {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 0 2px;
+  grid-template-columns: 1.26fr 1fr;
+  gap: var(--gap);
+  height: calc(100% - var(--gap) * 2);
+}
+.hx-medal + .hx-kinds {
+  grid-template-columns: 1fr 1.26fr;
 }
 .hx .hx-kinds button {
   position: relative;
@@ -1424,11 +1476,30 @@
   align-content: center;
   align-items: center;
   gap: 0 7px;
-  height: 70px;
   color: var(--dim);
-  border: 1px solid rgb(216 173 92 / 0.28);
-  border-radius: 7px;
-  background: rgb(255 255 255 / 0.03);
+  isolation: isolate;
+  --edge: #57492f;
+  --fill: linear-gradient(180deg, #1b212c, #10151d);
+}
+/* Away from the slopes, so that the words keep the same room on both sides. */
+.hx .hx-kinds button:first-of-type {
+  padding-left: calc(var(--slant) * 0.45);
+}
+.hx .hx-medal + .hx-kinds button:first-of-type {
+  padding-left: 0;
+}
+/* Beside the die only the upper row gives way to the bevel; the name stays in the middle. */
+.hx-kinds button:last-of-type > :is(svg, i) {
+  translate: calc(var(--cut-w) * -0.2) 0;
+}
+.hx-medal + .hx-kinds button:first-of-type > :is(svg, i) {
+  translate: calc(var(--cut-w) * 0.2) 0;
+}
+.hx-medal + .hx-kinds button:last-of-type > :is(svg, i) {
+  translate: none;
+}
+.hx .hx-medal + .hx-kinds button:last-of-type {
+  padding-right: calc(var(--slant) * 0.45);
 }
 .hx-kinds svg {
   width: 30px;
@@ -1455,8 +1526,8 @@
 }
 .hx .hx-kinds button.on {
   color: #fff3d2;
-  border-color: var(--gold);
-  background: linear-gradient(180deg, rgb(216 173 92 / 0.36), rgb(124 85 33 / 0.36));
+  --edge: var(--gold-bright);
+  --fill: linear-gradient(180deg, #5b482a, #2f2415);
 }
 .hx .hx-kinds button:disabled {
   opacity: 0.38;
@@ -1539,17 +1610,8 @@
   color: #a7e58f;
 }
 @media (max-height: 520px) {
-  .hx-kinds {
-    gap: 4px;
-    padding: 0 4px 0 2px;
-  }
-  .hx-medal + .hx-kinds {
-    padding: 0 2px 0 4px;
-  }
   .hx .hx-kinds button {
     gap: 0 4px;
-    height: 42px;
-    border-radius: 5px;
   }
   /* The finger may land a little above or below the bar. */
   .hx .hx-kinds button::after {
@@ -1558,12 +1620,12 @@
     inset: -9px -2px -7px;
   }
   .hx-kinds b {
-    font-size: 12px;
+    font-size: 11.6px;
     line-height: 1;
   }
   .hx-kinds svg {
-    width: 20px;
-    height: 20px;
+    width: 19px;
+    height: 19px;
   }
   .hx-kinds i {
     width: 18px;
@@ -1640,17 +1702,17 @@
   .hx-note b {
     font-size: 17px;
   }
+  .hx-kinds b {
+    font-size: 15px;
+  }
+  .hx-kinds svg {
+    width: 25px;
+    height: 25px;
+  }
   /* The same room on both sides of the bar keeps the die in the middle of the screen. */
   .hx-foot {
     grid-template-columns: minmax(200px, 1fr) minmax(0, 620px) minmax(200px, 1fr);
     padding: 0 12px 8px;
-  }
-  .hx-bar {
-    grid-template-columns: minmax(0, 1fr) 186px minmax(0, 1fr);
-    padding: 0 20px;
-  }
-  .hx-kinds {
-    gap: 5px;
   }
   .hx .hx-foot .hx-gold {
     width: 188px;
@@ -1664,12 +1726,23 @@
     grid-template-columns: minmax(142px, 1fr) minmax(0, 620px) minmax(142px, 1fr);
     padding: 0 6px 8px;
   }
-  .hx-bar {
-    padding: 0 14px;
+  .hx-kinds b {
+    font-size: 12px;
   }
-  .hx-kinds b,
+  .hx-kinds svg {
+    width: 21px;
+    height: 21px;
+  }
+  .hx-kinds i {
+    width: 18px;
+    height: 20px;
+    font-size: 12.5px;
+  }
+  .hx .hx-kinds button {
+    gap: 1px 4px;
+  }
   .hx-choice b {
-    font-size: 14px;
+    font-size: 15px;
   }
   .hx-choice span {
     font-size: 12px;

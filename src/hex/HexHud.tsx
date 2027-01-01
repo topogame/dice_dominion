@@ -114,6 +114,7 @@ function ChoiceButton({ option, disabled, note }: { option: TurnOption; disabled
   const { title, sub } = choiceText(option);
   return (
     <button className={`hx-choice is-${option}`} disabled={disabled} onClick={pressed(() => useGame.getState().chooseOption(option))}>
+      <i className="hx-slab" aria-hidden="true" />
       <b>{title}</b>
       <span>{note ?? sub}</span>
     </button>
@@ -249,6 +250,7 @@ function Kinds({ left, of }: { left: number; of: UnitKind[] }) {
         const { name, sub } = kindText(k);
         return (
           <button key={k} className={k === kind ? 'on' : ''} aria-pressed={k === kind} disabled={COST[k] > left} onClick={pressed(() => pick(k))} title={`${name}: ${sub}`}>
+            <span className="hx-slab" aria-hidden="true" />
             <KindIcon kind={k} />
             <b>{name}</b>
             <i aria-label={say(`${COST[k]} points`, `${COST[k]} puan`)}>{COST[k]}</i>
