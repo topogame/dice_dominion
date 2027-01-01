@@ -502,6 +502,7 @@
   --gap: 7px;
   --slot: 8.9px;
   --slant: 29.8px;
+  --lean: 13.4px;
   --cut-w: 25.9px;
   --cut-h: 19.9px;
   grid-template-columns: minmax(0, 1fr) 216px minmax(0, 1fr);
@@ -1197,6 +1198,7 @@
     --gap: 4px;
     --slot: 4.6px;
     --slant: 14.2px;
+    --lean: 9.7px;
     --cut-w: 9.9px;
     --cut-h: 7.8px;
     grid-template-columns: minmax(0, 1fr) 122px minmax(0, 1fr);
@@ -1483,7 +1485,7 @@
 }
 /* Away from the slopes, so that the words keep the same room on both sides. */
 .hx .hx-kinds button:first-of-type {
-  padding-left: calc(var(--slant) * 0.45);
+  padding-left: var(--lean);
 }
 .hx .hx-medal + .hx-kinds button:first-of-type {
   padding-left: 0;
@@ -1499,7 +1501,7 @@
   translate: none;
 }
 .hx .hx-medal + .hx-kinds button:last-of-type {
-  padding-right: calc(var(--slant) * 0.45);
+  padding-right: var(--lean);
 }
 .hx-kinds svg {
   width: 30px;
