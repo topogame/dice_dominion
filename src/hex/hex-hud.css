@@ -73,17 +73,23 @@
 }
 
 /* ── Top ─ */
+/* Everybody, the message of the moment and the tools share one strip, each with its own room. The castles start below it. */
 .hx-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 10px;
+}
+.hx-lords {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
+  gap: 22px;
 }
 .hx-lord {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 7px 62px 9px 10px;
-  min-width: 330px;
+  gap: 11px;
+  padding: 5px 54px 7px 9px;
 }
 .hx-lord::before {
   content: '';
@@ -106,8 +112,8 @@
 .hx-face {
   position: relative;
   flex: none;
-  width: 66px;
-  height: 66px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   padding: 3px;
   background: conic-gradient(from 30deg, var(--gold-bright), var(--gold-deep), var(--gold), var(--gold-deep), var(--gold-bright));
@@ -129,8 +135,8 @@
 }
 .hx-lord-body b {
   font-weight: 700;
-  font-size: 21px;
-  line-height: 1.15;
+  font-size: 19px;
+  line-height: 1.12;
   white-space: nowrap;
 }
 .hx-lord-line {
@@ -156,9 +162,9 @@
 }
 .hx-crown {
   position: absolute;
-  right: 38px;
-  top: 14px;
-  width: 26px;
+  right: 36px;
+  top: 9px;
+  width: 22px;
   color: var(--gold);
 }
 .hx-hearts {
@@ -181,7 +187,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px 0 0;
+  padding: 9px 14px 0 0;
 }
 .hx-turn {
   font-size: 17px;
@@ -234,40 +240,44 @@
   padding: 4px 10px;
 }
 
-/* ── Rivals, down the left side ─ */
-.hx-rivals {
-  /* Tiles behind the portraits can still be tapped. */
-  pointer-events: none;
-  position: absolute;
-  left: calc(18px + env(safe-area-inset-left));
-  top: calc(118px + env(safe-area-inset-top));
-  display: grid;
-  gap: 16px;
-}
+/* ── Rivals, beside the player ─ */
 .hx-rival {
   display: grid;
   justify-items: center;
-  gap: 4px;
-  font-size: 16px;
+  gap: 3px;
+  padding-top: 7px;
+  font-size: 15px;
+  line-height: 1;
   text-shadow: 0 1px 4px #000, 0 0 10px #000;
 }
 .hx-rival .hx-face {
-  width: 60px;
-  height: 60px;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
 }
 .hx-rival .hx-face b {
   position: absolute;
-  right: -7px;
+  right: -9px;
   bottom: -3px;
-  min-width: 25px;
+  min-width: 22px;
   text-align: center;
-  font-size: 15px;
-  line-height: 23px;
-  border-radius: 13px;
-  padding: 0 5px;
+  font-size: 14px;
+  line-height: 20px;
+  border-radius: 12px;
+  padding: 0 4px;
   background: #0b0e14;
   border: 1px solid var(--k);
   text-shadow: none;
+}
+.hx-rival .hx-hearts {
+  gap: 3px;
+}
+.hx-rival .hx-hearts i {
+  width: 7px;
+  height: 7px;
+}
+.hx-rival-name {
+  display: none;
 }
 .hx-rival.is-out {
   filter: grayscale(1);
@@ -277,10 +287,10 @@
 /* ── The small map ─ */
 .hx .hx-map {
   position: absolute;
-  right: calc(16px + env(safe-area-inset-right));
-  top: calc(70px + env(safe-area-inset-top));
-  width: 178px;
-  padding: 7px;
+  left: calc(14px + env(safe-area-inset-left));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  width: 164px;
+  padding: 6px;
   border-radius: 7px;
   background: linear-gradient(150deg, #2b2a20, #17170f);
   border: 1.5px solid var(--gold);
@@ -338,9 +348,10 @@
   margin-bottom: 92px;
 }
 .hx-say {
+  container-type: inline-size;
   display: grid;
   justify-items: center;
-  gap: 7px;
+  padding-top: 8px;
 }
 /* A hint for the first turns. */
 .hx-tip {
@@ -356,11 +367,13 @@
   margin-bottom: 10px;
 }
 .hx-note {
+  position: relative;
   display: grid;
   justify-items: center;
-  gap: 5px;
-  padding: 9px 30px 11px;
+  gap: 4px;
+  padding: 7px 26px 9px;
   text-align: center;
+  white-space: nowrap;
 }
 .hx-note b {
   display: flex;
@@ -405,15 +418,15 @@
 .hx-pips i.on {
   background: var(--k);
 }
-.hx-choices {
-  display: flex;
-  gap: 12px;
-}
 .hx .hx-choice {
+  position: relative;
   display: grid;
-  gap: 1px;
-  padding: 10px 22px 12px;
+  align-content: center;
+  height: 70px;
   text-align: center;
+  border: 1px solid var(--gold);
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgb(56 92 150 / 0.55), rgb(21 38 70 / 0.6));
   transition: transform 0.12s;
 }
 .hx-choice b {
@@ -424,9 +437,8 @@
   font-size: 14.5px;
   color: var(--dim);
 }
-.hx-choice.is-B::after,
-.hx-choice.is-C::after {
-  background: linear-gradient(180deg, rgb(74 26 16 / 0.97), rgb(28 9 7 / 0.98));
+.hx .hx-choice.is-C {
+  background: linear-gradient(180deg, rgb(140 44 24 / 0.7), rgb(62 17 11 / 0.75));
 }
 .hx .hx-choice:disabled {
   opacity: 0.55;
@@ -451,7 +463,9 @@
   position: relative;
   grid-column: 2;
   display: grid;
-  grid-template-columns: 1fr 210px 1fr;
+  grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr);
+  /* The die is taller than the bar; it must not push what stands beside it down. */
+  grid-template-rows: 100%;
   align-items: center;
   height: 92px;
   padding: 0 30px;
@@ -475,10 +489,12 @@
   inset: 1.5px 2px;
   background: linear-gradient(180deg, #171d28, #090c12 70%);
 }
+/* Equal halves, so that the figures on the left mirror those on the right. */
 .hx-wing {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   align-items: center;
-  justify-content: space-evenly;
+  justify-items: center;
 }
 .hx-stat {
   display: grid;
@@ -497,6 +513,7 @@
 .hx .hx-medal {
   position: relative;
   justify-self: center;
+  align-self: start;
   width: 196px;
   height: 196px;
   margin-top: -84px;
@@ -661,18 +678,12 @@
   height: 7.5vh;
 }
 .hx-top,
-.hx-rivals,
 .hx .hx-map,
 .hx-foot {
   transition: opacity 0.35s, transform 0.45s ease;
 }
 .is-duel .hx-top,
-.is-duel .hx-rivals,
 .hx .is-duel .hx-map {
-  opacity: 0;
-  pointer-events: none;
-}
-.hx .hx-map.is-away {
   opacity: 0;
   pointer-events: none;
 }
@@ -961,38 +972,64 @@
   color: inherit;
   font-size: inherit;
 }
+.hx .hx-gold small {
+  display: block;
+  font-size: max(0.55em, 11.5px);
+  font-weight: 500;
+  line-height: 1.1;
+}
+.hx .hx-gold span:has(small) {
+  font-size: 0.8em;
+  line-height: 1.05;
+}
 
 /* ── A phone on its side: little height, so everything is slim ─ */
 @media (max-height: 520px) {
   .hx {
     --cut: 9px;
   }
+  /* Only the faces stay up here. The castles wear their own strength, and the bar tells the player's figures. */
+  .hx-lords {
+    gap: 14px;
+    padding: 5px 0 0 8px;
+  }
   .hx-lord {
-    min-width: 0;
-    gap: 8px;
-    padding: 4px 34px 5px 7px;
+    padding: 0;
   }
-  .hx-lord .hx-face {
-    width: 40px;
-    height: 40px;
-    padding: 2px;
-  }
-  .hx-lord-body b {
-    font-size: 15px;
-  }
-  .hx-lord-line {
-    gap: 8px;
-    font-size: 13px;
-  }
-  .hx-lord .hx-hearts i {
-    width: 8px;
-    height: 8px;
-  }
-  .hx-bonuses em {
-    font-size: 12px;
-  }
+  .hx-lord::before,
+  .hx-lord::after,
+  .hx-lord-line,
   .hx-crown {
     display: none;
+  }
+  .hx-lord .hx-face {
+    width: 38px;
+    height: 38px;
+    padding: 2px;
+  }
+  /* Name and gifts move to the free corner beside the bar. */
+  .hx-lord-body {
+    position: fixed;
+    left: calc(10px + env(safe-area-inset-left));
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    width: calc(50vw - 212px - env(safe-area-inset-left));
+    gap: 3px;
+    text-shadow: 0 1px 3px #000, 0 0 8px #000;
+  }
+  .hx-lord-body b {
+    font-size: 14px;
+    white-space: normal;
+  }
+  .hx-bonuses {
+    flex-wrap: wrap;
+    gap: 3px 4px;
+  }
+  .hx-bonuses em {
+    font-size: 11.5px;
+    padding: 0 5px;
+    white-space: nowrap;
+    background: rgb(44 35 18 / 0.85);
+    text-shadow: none;
   }
   .hx-tools {
     gap: 5px;
@@ -1006,46 +1043,35 @@
     font-size: 15px;
   }
   .hx .hx-icon {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
+  }
+  /* Still as easy to hit as before. */
+  .hx .hx-icon::after {
+    content: '';
+    position: absolute;
+    inset: -4px -2px;
   }
   .hx-icon svg {
     width: 19px;
   }
-  .hx-rivals {
-    left: calc(9px + env(safe-area-inset-left));
-    top: 76px;
-    gap: 7px;
-  }
   .hx-rival {
-    gap: 4px;
+    padding-top: 2px;
   }
-  .hx-rival-name {
+  .hx-rival .hx-hearts {
     display: none;
   }
   .hx-rival .hx-face {
-    width: 40px;
-    height: 40px;
+    width: 34px;
+    height: 34px;
     padding: 2px;
   }
   .hx-rival .hx-face b {
-    font-size: 13px;
-    line-height: 18px;
-    min-width: 20px;
-    padding: 0 4px;
-  }
-  .hx-rival .hx-hearts {
-    gap: 4px;
-  }
-  .hx-rival .hx-hearts i {
-    width: 7px;
-    height: 7px;
-  }
-  .hx .hx-map {
-    width: 112px;
-    padding: 4px;
-    right: calc(9px + env(safe-area-inset-right));
-    top: 53px;
+    right: -8px;
+    font-size: 12px;
+    line-height: 16px;
+    min-width: 18px;
+    padding: 0 3px;
   }
   .hx-banner {
     top: 19%;
@@ -1061,25 +1087,25 @@
   .hx-status {
     margin-bottom: 38px;
   }
-  .hx-choices {
-    gap: 8px;
-  }
   .hx .hx-choice {
-    padding: 6px 15px 7px;
+    height: 42px;
+    border-radius: 5px;
+  }
+  .hx .hx-choice::after {
+    content: '';
+    position: absolute;
+    inset: -9px 0 -7px;
   }
   .hx-choice b {
-    font-size: 16px;
+    font-size: 15px;
+    line-height: 1.1;
   }
   .hx-choice span {
-    font-size: 12.5px;
+    font-size: 11.5px;
+    line-height: 1.1;
   }
-  /* Up between the name plate and the buttons, where it covers no tile. */
   .hx-say {
-    position: fixed;
-    top: calc(7px + env(safe-area-inset-top));
-    left: 50%;
-    translate: -50% 0;
-    gap: 4px;
+    padding-top: 6px;
   }
   .hx-tip {
     padding: 3px 11px 4px;
@@ -1090,11 +1116,10 @@
     margin-bottom: 7px;
   }
   .hx-note {
-    white-space: nowrap;
     grid-auto-flow: column;
     align-items: center;
-    gap: 14px;
-    padding: 5px 20px 6px;
+    gap: 12px;
+    padding: 4px 17px 5px;
   }
   .hx-note b {
     font-size: 15px;
@@ -1124,7 +1149,7 @@
     padding: 0 4px 5px;
   }
   .hx-bar {
-    grid-template-columns: 1fr 112px 1fr;
+    grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
     height: 48px;
     padding: 0 12px;
   }
@@ -1299,26 +1324,34 @@
 
 /* A small phone has no room between them. */
 @media (max-height: 520px) and (max-width: 760px) {
+  /* The die keeps the middle of the screen; the gold button makes do with what is left beside the bar. */
   .hx-foot {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 10px;
+    grid-template-columns: minmax(126px, 1fr) minmax(0, 400px) minmax(126px, 1fr);
+    column-gap: 4px;
   }
-  .hx-bar {
-    grid-column: 1;
+  .hx .hx-foot .hx-gold {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 17px;
   }
-  .hx .hx-act {
-    grid-column: 2;
-  }
-  .hx-say {
-    top: 54px;
-  }
-  .hx-note > span {
+  .hx-turn span {
     display: none;
   }
-  .hx-say .hx-tip {
-    max-width: 330px;
-    white-space: normal;
-    text-align: center;
+  /* No free corner here: only what the player has won shows, under the faces. */
+  .hx-lord-body {
+    top: calc(52px + env(safe-area-inset-top));
+    bottom: auto;
+    left: calc(6px + env(safe-area-inset-left));
+    width: auto;
+  }
+  .hx-lord-body b,
+  .hx-bonuses .is-gift {
+    display: none;
+  }
+  .hx-bonuses {
+    display: grid;
+    justify-items: start;
   }
 }
 
@@ -1376,30 +1409,36 @@
   background: color-mix(in srgb, var(--k) 20%, transparent);
   border-color: color-mix(in srgb, var(--k) 60%, transparent);
 }
+/* The kinds of squad take the place of the figures in the bar while squads are set down. */
 .hx-kinds {
-  display: flex;
-  gap: 6px;
-  padding: 5px;
-  border: 1px solid rgb(216 173 92 / 0.5);
-  border-radius: 9px;
-  background: rgb(8 11 17 / 0.86);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 2px;
 }
 .hx .hx-kinds button {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-content: center;
   align-items: center;
-  gap: 7px;
-  height: 42px;
-  padding: 0 10px 0 8px;
+  gap: 0 7px;
+  height: 70px;
   color: var(--dim);
-  border: 1px solid transparent;
-  border-radius: 6px;
+  border: 1px solid rgb(216 173 92 / 0.28);
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.03);
 }
 .hx-kinds svg {
-  width: 23px;
-  height: 23px;
+  width: 30px;
+  height: 30px;
 }
 .hx-kinds b {
+  grid-column: 1 / -1;
+  grid-row: 2;
   font-size: 16px;
+  line-height: 1.1;
   font-weight: 600;
 }
 .hx-kinds i {
@@ -1501,16 +1540,26 @@
 }
 @media (max-height: 520px) {
   .hx-kinds {
-    gap: 3px;
-    padding: 3px;
+    gap: 4px;
+    padding: 0 4px 0 2px;
+  }
+  .hx-medal + .hx-kinds {
+    padding: 0 2px 0 4px;
   }
   .hx .hx-kinds button {
-    gap: 5px;
-    height: 40px;
-    padding: 0 8px 0 6px;
+    gap: 0 4px;
+    height: 42px;
+    border-radius: 5px;
+  }
+  /* The finger may land a little above or below the bar. */
+  .hx .hx-kinds button::after {
+    content: '';
+    position: absolute;
+    inset: -9px -2px -7px;
   }
   .hx-kinds b {
-    font-size: 13.5px;
+    font-size: 12px;
+    line-height: 1;
   }
   .hx-kinds svg {
     width: 20px;
@@ -1551,22 +1600,97 @@
     padding: 11px 36px 13px;
   }
 }
-/* With the omens beside the turn, the headline moves over and says less. */
-@media (max-height: 520px) and (min-width: 761px) {
-  .hx-hud:has(.hx-omen) .hx-note {
-    margin-right: 52px;
-  }
-  .hx-hud:has(.hx-omen) .hx-note.is-war > span,
-  .hx-hud:has(.hx-omen) .hx-note:has(.hx-again) .hx-pips {
+/* Where the message has little room it says less. */
+@container (max-width: 420px) {
+  .hx-note.is-war > span {
     display: none;
   }
 }
-@media (max-height: 520px) and (max-width: 760px) {
-  .hx-kinds b {
+@container (max-width: 228px) {
+  .hx-note .hx-pips {
     display: none;
   }
-  .hx .hx-kinds button {
-    padding: 0 11px 0 9px;
+}
+@container (max-width: 262px) {
+  .hx-note:has(.hx-again) .hx-pips {
+    display: none;
+  }
+}
+/* Tablets and small windows: the plate without its ornaments. */
+@media (min-height: 521px) and (max-width: 1240px) {
+  .hx-lords {
+    gap: 12px;
+  }
+  .hx-lord {
+    padding-right: 32px;
+  }
+  .hx-crown {
+    display: none;
+  }
+  .hx-turn {
+    font-size: 15px;
+    padding: 5px 11px;
+  }
+  .hx-turn span {
+    display: none;
+  }
+  .hx-note {
+    padding: 6px 17px 8px;
+  }
+  .hx-note b {
+    font-size: 17px;
+  }
+  /* The same room on both sides of the bar keeps the die in the middle of the screen. */
+  .hx-foot {
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 620px) minmax(200px, 1fr);
+    padding: 0 12px 8px;
+  }
+  .hx-bar {
+    grid-template-columns: minmax(0, 1fr) 186px minmax(0, 1fr);
+    padding: 0 20px;
+  }
+  .hx-kinds {
+    gap: 5px;
+  }
+  .hx .hx-foot .hx-gold {
+    width: 188px;
+    min-width: 0;
+    padding-inline: 10px;
+    font-size: 22px;
+  }
+}
+@media (min-height: 521px) and (max-width: 940px) {
+  .hx-foot {
+    grid-template-columns: minmax(142px, 1fr) minmax(0, 620px) minmax(142px, 1fr);
+    padding: 0 6px 8px;
+  }
+  .hx-bar {
+    padding: 0 14px;
+  }
+  .hx-kinds b,
+  .hx-choice b {
+    font-size: 14px;
+  }
+  .hx-choice span {
+    font-size: 12px;
+  }
+  .hx .hx-foot .hx-gold {
+    width: 138px;
+    font-size: 18px;
+  }
+  .hx .hx-map {
+    display: none;
+  }
+  /* Only the face: the bar and the castle itself tell the rest. */
+  .hx-lord {
+    padding-right: 8px;
+  }
+  .hx-lord::before,
+  .hx-lord::after,
+  .hx-lord-body b,
+  .hx-lord-line,
+  .hx-bonuses .is-gift {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

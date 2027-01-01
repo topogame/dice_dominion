@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BonusType, KingdomColor, PlayerColor, PlayerState, UnitKind } from '../types/GameTypes';
 import { sound, useSoundEnabled } from '../audio/sound';
 import { COST, DOMINION, GUARD_POWER, HEX_COLS, HEX_ROWS, KINDS, SIEGE_POWER, TURN_LIMIT, hexPlacements, hexShare, hexSymbol, type Victory } from '../core/HexGrid';
@@ -102,11 +102,23 @@ const bonusText = (type: BonusType): { short: string; title: string } =>
     bridge: { short: say('bridge', 'köprü'), title: say('Bridge builder', 'Köprü ustası') },
   })[type];
 
-const choices = (): { option: TurnOption; title: string; sub: string }[] => [
-  { option: 'A', title: say('Expand', 'Yayıl'), sub: say('Roll and place squads', 'Zar at, birlik yerleştir') },
-  { option: 'B', title: say('Strike & Expand', 'Saldır ve Yayıl'), sub: say('One attack; win it and roll', 'Bir saldırı; kazanırsan zar at') },
-  { option: 'C', title: say('Charge', 'Akın'), sub: say('Attack for as long as you win', 'Kazandıkça saldır, zar yok') },
-];
+/** The three ways to spend a turn beside an enemy. Two stand in the bar, the middle one on the gold button. */
+const choiceText = (option: TurnOption): { title: string; sub: string } =>
+  ({
+    A: { title: say('Expand', 'Yayıl'), sub: say('Roll and place squads', 'Zar at, birlik yerleştir') },
+    B: { title: say('Strike & Expand', 'Saldır ve Yayıl'), sub: say('Win it and roll', 'Kazanırsan zar at') },
+    C: { title: say('Charge', 'Akın'), sub: say('Attack while you win', 'Kazandıkça saldır') },
+  })[option];
+
+function ChoiceButton({ option, disabled, note }: { option: TurnOption; disabled?: boolean; note?: string }) {
+  const { title, sub } = choiceText(option);
+  return (
+    <button className={`hx-choice is-${option}`} disabled={disabled} onClick={pressed(() => useGame.getState().chooseOption(option))}>
+      <b>{title}</b>
+      <span>{note ?? sub}</span>
+    </button>
+  );
+}
 
 const percent = (share: number) => say(`${Math.round(share * 100)}%`, `%${Math.round(share * 100)}`);
 
@@ -228,12 +240,12 @@ function Omens() {
 }
 
 /** What kind of squad the next tap sets down. */
-function Kinds({ left }: { left: number }) {
+function Kinds({ left, of }: { left: number; of: UnitKind[] }) {
   const kind = useGame((s) => s.kind);
   const pick = useGame((s) => s.pickKind);
   return (
     <div className="hx-kinds" role="group" aria-label={say('Kind of squad', 'Birlik türü')}>
-      {KINDS.map((k) => {
+      {of.map((k) => {
         const { name, sub } = kindText(k);
         return (
           <button key={k} className={k === kind ? 'on' : ''} aria-pressed={k === kind} disabled={COST[k] > left} onClick={pressed(() => pick(k))} title={`${name}: ${sub}`}>
@@ -282,11 +294,10 @@ function Spoils() {
   );
 }
 
-/** The whole board at a glance. A tap brings the camera back to show all of it. */
+/** The whole board at a glance, where the screen is large enough to spare a corner. */
 const LAND = { vale: '#55603a', frost: '#9fb0bd', ash: '#4a423d', steppe: '#8d7438' };
 const GROUND: Record<string, string> = { f: MAP.id === 'frost' ? '#4c6058' : MAP.id === 'ash' ? '#2a2422' : '#2c3a20', m: '#5d5b57', t: '#6f8fb4', i: '#5f9fc4' };
 function MiniMap() {
-  const close = useGame((s) => s.phase === 'placing' || s.phase === 'attacking');
   const ref = useRef<HTMLCanvasElement>(null);
   const version = useGame((s) => s.version);
   const grid = useGame((s) => s.grid);
@@ -350,13 +361,51 @@ function MiniMap() {
       ctx.stroke();
     });
   }, [grid, gs, version]);
-  const picture = <canvas ref={ref} width={336} height={196} />;
-  // Only a phone moves in on the tiles in play, and only then is there anything to find here; elsewhere the map is always there.
-  if (!COARSE_POINTER) return <div className="hx-map">{picture}</div>;
+  return (
+    <div className="hx-map">
+      <canvas ref={ref} width={336} height={196} />
+    </div>
+  );
+}
+
+/**
+ * The message of the moment, between the faces and the tools. Those two are not equally wide, so the free
+ * room is not in the middle of the screen; the message still stands right above the die wherever it fits.
+ */
+function Say({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const centre = () => {
+    const cell = ref.current;
+    const note = cell?.firstElementChild as HTMLElement | null;
+    if (!cell || !note) return;
+    const room = cell.getBoundingClientRect();
+    const slack = Math.max(0, (room.width - note.offsetWidth) / 2);
+    const off = window.innerWidth / 2 - (room.left + room.width / 2);
+    note.style.left = `${Math.max(-slack, Math.min(slack, off))}px`;
+  };
+  useLayoutEffect(centre);
+  useEffect(() => {
+    const watch = new ResizeObserver(centre);
+    watch.observe(ref.current!);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <div className="hx-say" ref={ref}>
+      {children}
+    </div>
+  );
+}
+
+/** A phone moves in on the tiles in play. This steps back to the whole board, and in again. */
+function WholeMap() {
+  const close = useGame((s) => s.phase === 'placing' || s.phase === 'attacking');
+  if (!COARSE_POINTER || !close) return null;
   const label = say('Show the whole map, or the tiles in play', 'Bütün haritayı ya da oynanan kareleri göster');
   return (
-    <button className={`hx-map${close ? '' : ' is-away'}`} disabled={!close} onClick={pressed(() => cameraCalls.overview())} title={label} aria-label={label}>
-      {picture}
+    <button className="hx-icon" onClick={pressed(() => cameraCalls.overview())} title={label} aria-label={label}>
+      <Icon box={20}>
+        <path d="M2.5 5 L7.5 3 L12.5 5 L17.5 3 V15 L12.5 17 L7.5 15 L2.5 17 Z M7.5 3 V15 M12.5 5 V17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      </Icon>
     </button>
   );
 }
@@ -494,11 +543,11 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
   const throwDie = () => (phase === 'choosing' ? chooseOption('A') : roll());
 
   /** What the big gold button does right now; when there is nothing to press it says what is going on. */
-  const action: { label: string; icon?: ReactNode; run?: () => void } =
+  const action: { label: string; sub?: string; icon?: ReactNode; run?: () => void } =
     phase === 'ready' && yours
       ? { label: say('Roll', 'Zar At'), icon: <DieIcon />, run: roll }
       : phase === 'choosing'
-        ? { label: say('Attack', 'Savaş'), icon: <Swords />, run: () => chooseOption('B') }
+        ? { label: choiceText('B').title, sub: choiceText('B').sub, run: () => chooseOption('B') }
         : phase === 'attacking'
           ? committed
             ? { label: say('Stop', 'Akını Bitir'), run: stopAttack }
@@ -511,14 +560,63 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
                 icon: phase === 'combat' && yours ? <Swords /> : !yours && !combat && !hurried ? <Forward /> : undefined,
               };
 
+  /** The bar's figures make way for what there is to choose: the kinds of squad, or what to do beside an enemy. Nothing to press lies over the board. */
+  const choosingKind = phase === 'placing' && yours;
+  const choosingMove = phase === 'choosing' && yours;
+
   return (
     <div className={`hx-hud${combat ? ' is-duel' : ''}`} style={kingdom(current.color)}>
       <header className="hx-top">
-        <Lord player={me} active={yours} />
+        <div className="hx-lords">
+          <Lord player={me} active={yours} />
+          {players
+            .filter((p) => p.id !== me.id && p.castleMaxHP > 0)
+            .map((p) => (
+              <Rival key={p.id} player={p} active={p.id === current.id} />
+            ))}
+        </div>
+        <Say>
+          {phase === 'choosing' && yours && (
+            <div className="hx-note hx-panel">
+              <b>{say('Your move', 'Hamleni seç')}</b>
+            </div>
+          )}
+          {phase === 'attacking' && (
+            <div className="hx-note hx-panel is-war">
+              <b>{selected ? say('Pick a target', 'Hedefini seç') : say('Pick a squad', 'Birliğini seç')}</b>
+              <span>{turnOption === 'C' ? say('The charge lasts while you win', 'Akın kazandıkça sürer') : say('One attack', 'Bir saldırı hakkın var')}</span>
+            </div>
+          )}
+          {phase === 'placing' && (
+            <div className="hx-note hx-panel">
+              <b>
+                <i className="hx-rolled">{rolled}</i>
+                {say('Place', 'Yerleştir')}
+                {current.color === 'yellow' && yours && !gs.rerolled && placementsLeft === placementsTotal && (
+                  <button className="hx-again" onClick={pressed(reroll)}>
+                    {say('Throw again', 'Yeniden at')}
+                  </button>
+                )}
+              </b>
+              <span className="hx-pips" aria-label={say(`${placementsLeft} points left`, `${placementsLeft} puan kaldı`)}>
+                {Array.from({ length: placementsTotal }, (_, i) => (
+                  <i key={i} className={i < placementsLeft ? 'on' : ''} />
+                ))}
+              </span>
+            </div>
+          )}
+          {!yours && !combat && phase !== 'over' && (
+            <div className="hx-note hx-panel is-quiet">
+              <b>{say(`${shortOf(current.color)} is playing`, `${shortOf(current.color)} oynuyor`)}</b>
+            </div>
+          )}
+        </Say>
         <div className="hx-tools">
+          <WholeMap />
           <Omens />
           <span className="hx-turn">
-            {say('Turn', 'Tur')} <b>{Math.min(gs.currentTurn, TURN_LIMIT)}</b>/{TURN_LIMIT}
+            <span>{say('Turn', 'Tur')} </span>
+            <b>{Math.min(gs.currentTurn, TURN_LIMIT)}</b>/{TURN_LIMIT}
           </span>
           <SoundToggle />
           <FullscreenToggle />
@@ -530,14 +628,7 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
         </div>
       </header>
 
-      <aside className="hx-rivals">
-        {players
-          .filter((p) => p.id !== me.id && p.castleMaxHP > 0)
-          .map((p) => (
-            <Rival key={p.id} player={p} active={p.id === current.id} />
-          ))}
-      </aside>
-      <MiniMap />
+      {!COARSE_POINTER && <MiniMap />}
 
       {banner && phase !== 'over' && (
         <div className="hx-banner" key={banner.id} style={kingdom(teamOf(banner.color))}>
@@ -548,89 +639,56 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
 
       <div className="hx-bottom">
         <div className="hx-status">
-          {(phase === 'ready' || phase === 'choosing') && <Tip />}
-          {phase === 'choosing' && (
-            <div className="hx-choices">
-              {choices().map((c) => (
-                <button key={c.option} className={`hx-choice hx-panel is-${c.option}`} disabled={c.option === 'A' && !roomLeft} onClick={pressed(() => chooseOption(c.option))}>
-                  <b>{c.title}</b>
-                  <span>{c.option === 'A' && !roomLeft ? say('No empty tile beside you', 'Yanında boş yer yok') : c.sub}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          {phase === 'attacking' && (
-            <div className="hx-say">
-              <div className="hx-note hx-panel is-war">
-                <b>{selected ? say('Choose your target', 'Hedefini seç') : say('Choose who attacks', 'Saldıracak birliğini seç')}</b>
-                <span>{turnOption === 'C' ? say('The charge lasts while you win', 'Akın kazandıkça sürer') : say('One attack', 'Bir saldırı hakkın var')}</span>
-              </div>
-              <Tip />
-            </div>
-          )}
+          {phase !== 'combat' && <Tip />}
           {phase === 'combat' && combat && <Fight combat={combat} />}
-          {phase === 'placing' && (
-            <div className="hx-say">
-              <div className="hx-note hx-panel">
-                <b>
-                  <i className="hx-rolled">{rolled}</i>
-                  {say('Place', 'Yerleştir')}
-                  {current.color === 'yellow' && yours && !gs.rerolled && placementsLeft === placementsTotal && (
-                    <button className="hx-again" onClick={pressed(reroll)}>
-                      {say('Throw again', 'Yeniden at')}
-                    </button>
-                  )}
-                </b>
-                <span className="hx-pips" aria-label={say(`${placementsLeft} points left`, `${placementsLeft} puan kaldı`)}>
-                  {Array.from({ length: placementsTotal }, (_, i) => (
-                    <i key={i} className={i < placementsLeft ? 'on' : ''} />
-                  ))}
-                </span>
-              </div>
-              <Kinds left={placementsLeft} />
-              <Tip />
-            </div>
-          )}
-          {!yours && !combat && phase !== 'over' && (
-            <div className="hx-say">
-              <div className="hx-note hx-panel is-quiet">
-                <b>{say(`${nameOf(current.color)} is playing`, `${nameOf(current.color)} oynuyor`)}</b>
-              </div>
-            </div>
-          )}
         </div>
 
         <footer className="hx-foot">
           <div className="hx-bar">
-            <div className="hx-wing">
-              <span className="hx-stat">
-                <b>{me.unitCount}</b>
-                <small>{say('Squads', 'Birliğin')}</small>
-              </span>
-              <span className="hx-stat">
-                <b>
-                  {me.castleHP}/{me.castleMaxHP}
-                </b>
-                <small>{say('Castle', 'Kale')}</small>
-              </span>
-            </div>
+            {choosingKind ? (
+              <Kinds left={placementsLeft} of={KINDS.slice(0, 2)} />
+            ) : choosingMove ? (
+              <ChoiceButton option="A" disabled={!roomLeft} note={roomLeft ? undefined : say('No empty tile beside you', 'Yanında boş yer yok')} />
+            ) : (
+              <div className="hx-wing">
+                <span className="hx-stat">
+                  <b>{me.unitCount}</b>
+                  <small>{say('Squads', 'Birliğin')}</small>
+                </span>
+                <span className="hx-stat">
+                  <b>
+                    {me.castleHP}/{me.castleMaxHP}
+                  </b>
+                  <small>{say('Castle', 'Kale')}</small>
+                </span>
+              </div>
+            )}
             <button className={`hx-medal${canRoll ? ' is-ready' : ''}`} onClick={pressed(throwDie)} disabled={!canRoll} aria-label={say('Roll the die', 'Zar at')} title={canRoll ? say('Roll the die', 'Zar at') : undefined}>
               <img src={url('medal.webp')} alt="" draggable={false} />
             </button>
-            <div className="hx-wing" title={say(`${percent(DOMINION)} of the land wins the match`, `Toprakların ${percent(DOMINION)} kadarını tutan kazanır`)}>
-              <span className="hx-stat">
-                <b>{percent(hexShare(me))}</b>
-                <small>{say('Land', 'Toprak')}</small>
-              </span>
-              <span className="hx-stat">
-                <b>{percent(DOMINION)}</b>
-                <small>{say('Goal', 'Hedef')}</small>
-              </span>
-            </div>
+            {choosingKind ? (
+              <Kinds left={placementsLeft} of={KINDS.slice(2)} />
+            ) : choosingMove ? (
+              <ChoiceButton option="C" />
+            ) : (
+              <div className="hx-wing" title={say(`${percent(DOMINION)} of the land wins the match`, `Toprakların ${percent(DOMINION)} kadarını tutan kazanır`)}>
+                <span className="hx-stat">
+                  <b>{percent(hexShare(me))}</b>
+                  <small>{say('Land', 'Toprak')}</small>
+                </span>
+                <span className="hx-stat">
+                  <b>{percent(DOMINION)}</b>
+                  <small>{say('Goal', 'Hedef')}</small>
+                </span>
+              </div>
+            )}
           </div>
           <button className={`hx-gold hx-act${action.run ? '' : ' is-idle'}`} onClick={action.run && pressed(action.run)} disabled={!action.run}>
             {action.icon}
-            <span>{action.label}</span>
+            <span>
+              {action.label}
+              {action.sub && <small>{action.sub}</small>}
+            </span>
           </button>
         </footer>
       </div>

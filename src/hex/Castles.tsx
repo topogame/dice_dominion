@@ -220,7 +220,7 @@ function Castle({ index, playerId, team, hp, maxHp, falling = false }: CastlePro
   ];
 
   return (
-    <group position={[spot.x, 0, spot.z]}>
+    <group name={`castle-player${index + 1}`} position={[spot.x, 0, spot.z]}>
       <group ref={body} scale={CASTLE_SCALE}>
         <mesh geometry={geometry} material={look.stone} castShadow receiveShadow />
         <instancedMesh ref={flames} args={[flameGeometry, look.flame, POSTS.length]} frustumCulled={false} renderOrder={5} />
@@ -282,7 +282,7 @@ function Remains({ index }: { index: number }) {
     hot.forEach(([x, , z], i) => flames.current.setMatrixAt(i, m.makeScale(0.9, 0.9, 0.9).setPosition(x - spot.x, 0.3, z - spot.z)));
   }, [index, hot, spot]);
   return (
-    <group position={[spot.x, 0, spot.z]}>
+    <group name={`ruin-player${index + 1}`} position={[spot.x, 0, spot.z]}>
       <instancedMesh ref={stones} args={[rubbleGeometry, rubbleMaterial, RUBBLE]} castShadow receiveShadow />
       <instancedMesh ref={flames} args={[flameGeometry, flame, 3]} frustumCulled={false} renderOrder={6} />
     </group>

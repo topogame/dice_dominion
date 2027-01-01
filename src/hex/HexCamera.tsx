@@ -32,15 +32,24 @@ interface Clear {
   side: number;
 }
 
-/** What must be on screen at the start of a match: the castles' tops, the board's corners, the near edge. */
+/** The outline of a castle: the wall's foot, the banners on its towers, the flag on the keep. */
+const outline = (i: number): Point[] => {
+  const { x, z } = CASTLES[i];
+  return [[x - 2.5, 0, z + 2.4], [x + 2.5, 0, z + 2.4], [x - 2.7, 2.9, z], [x + 2.7, 2.9, z], [x - 0.9, 4.9, z - 0.3], [x + 1.1, 4.9, z - 0.3]];
+};
+
+/** What must be on screen at the start of a match: the castles from foot to flag, the board's corners, the near edge. */
 const BOARD: Point[] = [
-  [-BOARD_X - 3, 4.4, -BOARD_Z - 0.66], [BOARD_X + 3, 4.4, -BOARD_Z - 0.66], [-BOARD_X - 4.2, 0, BOARD_Z], [BOARD_X + 4.2, 0, BOARD_Z],
+  ...[0, 1, 2, 3].flatMap(outline), [-BOARD_X - 4.2, 0, BOARD_Z], [BOARD_X + 4.2, 0, BOARD_Z],
   [-BOARD_X - 0.8, -0.6, BOARD_Z + 3], [BOARD_X + 0.8, -0.6, BOARD_Z + 3], [0, -1.6, BOARD_Z + 3.4],
 ];
 
-/** A phone on its side is short: there the bars are slim and the board may reach further under them. */
+/** Height in pixels of the strip along the top with the faces, the message and the tools (hex-hud.css). No castle stands behind it. */
+const strip = (height: number) => (height <= 520 ? 47 : 74);
+
+/** A phone on its side is short: there the bar is slim and the board may reach further under it. */
 const whole = (width: number, height: number) =>
-  frame(BOARD, height < 520 ? { top: 0.05, bottom: 0.115, side: 0.03 } : { top: 0.1, bottom: 0.125, side: 0.04 }, width / height, 15, 260);
+  frame(BOARD, { top: strip(height) / height, ...(height <= 520 ? { bottom: 0.115, side: 0.03 } : { bottom: 0.125, side: 0.04 }) }, width / height, 15, 260);
 
 /** How far a set of points reaches on screen from a pose: up, down, left and right, as shares of half the screen. */
 const p = new THREE.Vector3();
@@ -255,10 +264,44 @@ export function HexCamera() {
     const aspect = size.width / size.height;
     // Never closer than comfortable, never beyond the overview.
     const comfort = Math.min(overview.current!.distance, (1.6 * size.height) / COMFORT_TILE_PX / SPAN);
-    // The rivals' portraits stand along one side, further in where the phone has a notch.
+    // Clear of the strip above, the die below, and a notch at the side.
     const hud = document.querySelector('.hx-hud');
-    const notch = hud ? Math.max(parseFloat(getComputedStyle(hud).paddingLeft), parseFloat(getComputedStyle(hud).paddingRight)) || 0 : 0;
-    const clear: Clear = { top: size.width <= 760 ? 0.25 : 0.14, bottom: 0.24, side: Math.max(0.1, (notch + 64) / size.width) };
+    const inset = (side: 'paddingLeft' | 'paddingRight' | 'paddingBottom') => (hud ? parseFloat(getComputedStyle(hud)[side]) || 0 : 0);
+    const clear: Clear = {
+      top: (strip(size.height) + 6) / size.height,
+      // The die, and the line of advice above it.
+      bottom: (inset('paddingBottom') + (size.height <= 520 ? 120 : 236)) / size.height,
+      side: Math.max(0.05, (Math.max(inset('paddingLeft'), inset('paddingRight')) + 10) / size.width),
+    };
+    /** Castles that would stand half behind the menus, or half off the screen, in this view. */
+    const cut = (pose: Pose): number[] =>
+      [0, 1, 2, 3].filter((i) => {
+        const r = reach(outline(i), pose.target, pose.distance, aspect);
+        const away = r.lo >= 1 || r.hi <= -1 || r.left >= 1 || r.right <= -1;
+        return !away && !shows(outline(i), pose, clear, aspect);
+      });
+    /** Frames the tiles in play; a castle that would show in part is taken in whole, as far as the view may reach. */
+    const closeUp = (points: Point[], comfort: number, farthest: number): Pose => {
+      const all = [...points];
+      let pose = frame(all, clear, aspect, comfort, farthest);
+      for (let round = 0; round < 3; round++) {
+        const more = cut(pose);
+        if (!more.length) break;
+        all.push(...more.flatMap(outline));
+        pose = frame(all, clear, aspect, comfort, farthest);
+      }
+      if (cut(pose).length) return overview.current!;
+      // In a corner of the island half the picture would be empty air: slide towards the board for as long as all of it stays in view.
+      const half = (pose.distance * SPAN * aspect) / 2;
+      const room = Math.max(0, BOARD_X + 4.2 - half);
+      const way = THREE.MathUtils.clamp(pose.target.x, -room, room) - pose.target.x;
+      for (let step = 10; step > 0; step--) {
+        const slid: Pose = { target: pose.target.clone(), distance: pose.distance };
+        slid.target.x += (way * step) / 10;
+        if (shows(all, slid, clear, aspect) && !cut(slid).length) return slid;
+      }
+      return pose;
+    };
     /** Moves in on the tiles a tap can act on, with room for the squads and dice standing on them. */
     const follow = (state: ReturnType<typeof useGame.getState>, fresh: boolean) => {
       if (state.phase === 'combat') return;
@@ -269,8 +312,6 @@ export function HexCamera() {
         return;
       }
       if (!state.tappable.size) return;
-      // The row of squads to choose from lies along the upper edge.
-      clear.top = (size.width <= 760 ? 0.25 : 0.14) + (state.phase === 'placing' ? 0.11 : 0);
       const points = [...state.tappable].flatMap((key): Point[] => {
         const [x, y] = key.split(',').map(Number);
         const cell = state.grid[y][x];
@@ -283,7 +324,7 @@ export function HexCamera() {
       });
       // While the choices stay in sight the picture holds still; it moves when one would be missed.
       if (!fresh && close.current && shows(points, close.current, clear, aspect)) return;
-      close.current = frame(points, clear, aspect, comfort, overview.current!.distance);
+      close.current = closeUp(points, comfort, overview.current!.distance);
       if (!wide.current) travel(close.current);
     };
     follow(useGame.getState(), true);
