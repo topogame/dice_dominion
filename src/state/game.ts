@@ -16,6 +16,7 @@ import type { SoundName } from '../audio/recipes';
 import { HEX, MAP_TYPE, SKIRMISH } from '../config';
 import { say as choice, useSettings } from '../settings';
 import { questOf } from '../core/Campaign';
+import { ownPerson, usePeople, type Person } from './people';
 import { clock } from './clock';
 import { countBlow, countEnd, newTurn } from './progress';
 
@@ -251,8 +252,18 @@ const TITLES_TR: Record<PlayerColor, { name: string; short: string }> = {
   red: { name: 'Kızıl Hanedan', short: 'Kızıl' },
   purple: { name: 'Barbarlar', short: 'Barbar' },
 };
-export const nameOf = (color: PlayerColor) => say(KINGDOMS[color].name, TITLES_TR[color].name);
-export const shortOf = (color: PlayerColor) => say(KINGDOMS[color].short, TITLES_TR[color].short);
+export const kingdomName = (color: PlayerColor) => say(KINGDOMS[color].name, TITLES_TR[color].name);
+/** The person who plays this kingdom in the match on screen, if they have said who they are. */
+export function personOf(color: PlayerColor): Person | null {
+  const { gs } = useGame.getState();
+  const id = Object.keys(NAMES).find((k) => NAMES[k] === color)!;
+  if (gs.mine) return usePeople.getState()[id] ?? (id === gs.mine ? ownPerson() : null);
+  // Of several people at one device, the first is the one it belongs to.
+  return HEX && id === (gs.people ?? [HUMAN_ID])[0] ? ownPerson() : null;
+}
+/** What to call whoever plays this kingdom. */
+export const nameOf = (color: PlayerColor) => personOf(color)?.name || kingdomName(color);
+export const shortOf = (color: PlayerColor) => personOf(color)?.name || say(KINGDOMS[color].short, TITLES_TR[color].short);
 
 // The two boards differ only in which tiles are neighbours.
 const placementsFor = (grid: GridCell[][], id: string, reach?: Record<string, true> | null) =>
@@ -390,7 +401,7 @@ function buildMatch(setup: Partial<MatchSetup> = {}) {
     if (setup.rivals) for (const { id } of PLAYERS) if (!gameState.people.includes(id) && !setup.rivals.includes(id)) leaveOut(grid, gameState, id);
   }
   for (const p of Object.values(gameState.players)) {
-    p.displayName = nameOf(NAMES[p.id]);
+    p.displayName = kingdomName(NAMES[p.id]);
   }
 
   const terrain: Terrain[][] = grid.map((row) =>

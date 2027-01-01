@@ -3,6 +3,7 @@ import { createRooms } from '../../server/rooms.mjs';
 import { choosePlacement, chooseStrike, chooseTurn, worthStriking } from '../core/HexAi';
 import type * as Net from './room';
 import type * as Game from '../state/game';
+import type * as Settings from '../settings';
 
 /**
  * Whole matches over a pretended internet: the real rooms of the server, and
@@ -95,6 +96,7 @@ afterEach(() => {
 interface Device {
   net: typeof Net;
   game: typeof Game;
+  choose: typeof Settings.choose;
   /** Plays for its own seat; switched off, it just watches. */
   plays: boolean;
 }
@@ -102,7 +104,8 @@ async function device(): Promise<Device> {
   vi.resetModules();
   const game = await import('../state/game');
   const net = await import('./room');
-  return { net, game, plays: true };
+  const { choose } = await import('../settings');
+  return { net, game, choose, plays: true };
 }
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const roomOf = (d: Device) => d.net.useRoom.getState();
@@ -202,6 +205,40 @@ describe('a room', () => {
     for (const d of [...all.slice(1), fourth]) d.net.room.leave();
     await pass(500);
     expect(rooms.count()).toEqual({ rooms: 0, people: 0 });
+  });
+
+  it('shows everybody the names and banners of the others, and the match is the same for it', async () => {
+    const { all, host, guest } = await table(3);
+    expect(roomOf(host).room!.who).toEqual({});
+    guest.choose({ name: 'Belgütey', flag: '2.8.3.7.9.3' });
+    await pass(500);
+    for (const d of all) expect(roomOf(d).room!.who).toEqual({ player3: { name: 'Belgütey', flag: '2.8.3.7.9.3' } });
+    host.net.room.begin();
+    await pass(3000);
+    for (const d of all) {
+      expect(d.game.nameOf('green')).toBe('Belgütey');
+      expect(d.game.personOf('yellow')).toBeNull();
+      expect(d.game.nameOf('yellow')).toBe(d.game.kingdomName('yellow'));
+    }
+    // In the middle of a match as well.
+    host.choose({ name: 'Murat' });
+    await pass(500);
+    for (const d of all) expect(d.game.shortOf('yellow')).toBe('Murat');
+    await play(all, over(all), 200);
+    await alike(all);
+  }, 60000);
+
+  it('lets nobody send anything else for a name or a banner', async () => {
+    const heard: { t: string; who?: object }[] = [];
+    const person = rooms.connect({ send: (text) => void heard.push(JSON.parse(text)), close: () => {} }, 'x');
+    const shown = (who: unknown) => {
+      person.hear(JSON.stringify({ t: 'who', who }));
+      return heard.filter((m) => m.t === 'room').at(-1)!.who;
+    };
+    person.hear(JSON.stringify({ t: 'create', rules: 1, seat: 'player1', who: { name: `<img src=x>${'a'.repeat(3000)}`, flag: 'x' } }));
+    expect(heard.filter((m) => m.t === 'room').at(-1)!.who).toEqual({ player1: { name: 'img srcxaaaaaa', flag: '' } });
+    expect(shown({ name: 5, flag: '1.2.3.4.5.6' })).toEqual({ player1: { name: '', flag: '1.2.3.4.5.6' } });
+    for (const none of [null, 7, 'x', {}, { name: ' \u200b\n ', flag: '1.2.3' }, { name: { a: 1 }, flag: ['1.2.3.4.5.6'] }]) expect(shown(none)).toEqual({});
   });
 
   it('says so when it cannot be reached, or another version is playing', async () => {

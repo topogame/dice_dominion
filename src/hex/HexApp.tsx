@@ -18,7 +18,7 @@ import { HexScene } from './HexScene';
 import { Menu } from './Menu';
 import { Quality } from './Quality';
 import { arrival, landName, note, setupOf, travel } from './journey';
-import { FIRST_SHARPNESS } from './sharpness';
+import { FIRST_SHARPNESS, fixedSharpness } from './sharpness';
 
 /** The game: the hex map, its HUD, and the menu over both. */
 export default function HexApp() {
@@ -26,6 +26,7 @@ export default function HexApp() {
   const lang = useSettings((s) => s.lang);
   const [ready, setReady] = useState(false);
   const [sharpness, setSharpness] = useState(FIRST_SHARPNESS);
+  const fixed = fixedSharpness(useSettings((s) => s.picture));
   // `?skirmish` goes straight to the fight it is there to try.
   // So does a page that was opened to begin a match in this land.
   const [menu, setMenu] = useState(!SKIRMISH && !arrival);
@@ -130,7 +131,7 @@ export default function HexApp() {
     <div className="app hex-app">
       <Canvas
         shadows="percentage"
-        dpr={sharpness}
+        dpr={fixed ?? sharpness}
         gl={{ antialias: COARSE_POINTER, powerPreference: 'high-performance' }}
         // A phone may take the picture memory back while the game is away; it opens again from the saved match.
         onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', () => (useRoom.getState().match && note({ map: MAP.id, online: true }), setTimeout(() => (document.hidden ? document.addEventListener('visibilitychange', () => location.reload(), { once: true }) : location.reload()), 400)))}
@@ -140,7 +141,7 @@ export default function HexApp() {
         <Suspense fallback={null}>
           <HexScene onReady={handleReady} />
         </Suspense>
-        {ready && <Quality sharpness={sharpness} onChange={setSharpness} />}
+        {ready && !fixed && <Quality sharpness={sharpness} onChange={setSharpness} />}
       </Canvas>
 
       {ready && (

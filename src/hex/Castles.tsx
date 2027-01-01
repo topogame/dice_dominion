@@ -4,8 +4,11 @@ import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import type { KingdomColor } from '../types/GameTypes';
 import { mulberry32 } from '../theme';
-import { fx, useGame } from '../state/game';
+import { useSettings } from '../settings';
+import { fx, personOf, useGame } from '../state/game';
+import { usePeople } from '../state/people';
 import { url, useMaps, useShapes } from './assets';
+import { bannerCanvas, read } from './banners';
 import { LITE, SMOKE, battle, puff } from './battle';
 import { CASTLES, CASTLE_SCALE } from './map';
 import { TEAM_CLOTH, TEAM_LIGHT, propMaterial, uTime } from './materials';
@@ -136,6 +139,11 @@ function Castle({ index, playerId, team, hp, maxHp, falling = false }: CastlePro
   const [geometry] = useShapes(`castle_${team}`);
   const maps = useMaps(`castle_${team}`);
   const sheet = useTexture(url('banners.webp'));
+  useGame((s) => s.gs);
+  useSettings((s) => s.flag);
+  usePeople();
+  /** The banner its player has made, if there is one. */
+  const flag = personOf(team)?.flag ?? '';
   const body = useRef<THREE.Group>(null!);
   const flames = useRef<THREE.InstancedMesh>(null!);
   const gems = useRef<THREE.Group>(null!);
@@ -143,13 +151,19 @@ function Castle({ index, playerId, team, hp, maxHp, falling = false }: CastlePro
   const hitPending = useRef(false);
   const fallAt = useRef(-1);
 
-  const look = useMemo(() => {
-    const map = sheet.clone();
+  const cloth = useMemo(() => {
+    const own = read(flag);
+    const map = own ? new THREE.CanvasTexture(bannerCanvas(own, TEAM_LIGHT[team], 'flag', 256)) : sheet.clone();
     map.colorSpace = THREE.SRGBColorSpace;
-    map.repeat.set(0.2, 1);
-    map.offset.set(BANNERS.indexOf(team) * 0.2, 0);
+    if (!own) {
+      map.repeat.set(0.2, 1);
+      map.offset.set(BANNERS.indexOf(team) * 0.2, 0);
+    }
     map.anisotropy = 8;
     map.needsUpdate = true;
+    return clothMaterial(map, '#ffffff', true);
+  }, [sheet, team, flag]);
+  const look = useMemo(() => {
     const light = new THREE.Color(TEAM_LIGHT[team]);
     // The keep's flagpole stands on the highest point of the model.
     const p = geometry.attributes.position;
@@ -157,13 +171,12 @@ function Castle({ index, playerId, team, hp, maxHp, falling = false }: CastlePro
     for (let i = 1; i < p.count; i++) if (p.getY(i) > p.getY(top)) top = i;
     return {
       stone: propMaterial(maps, { team: TEAM_CLOTH[team], fire: 3.4, glow: '#ffae4a', glowPower: 1.35, brighten: 1.4 }),
-      banner: clothMaterial(map, '#ffffff', true),
       pennant: clothMaterial(null, TEAM_CLOTH[team], false),
       flame: flameMaterial(),
       gem: new THREE.MeshStandardMaterial({ color: light, emissive: light, emissiveIntensity: 0.75, roughness: 0.25 }),
       top: new THREE.Vector3(p.getX(top), p.getY(top) - 0.12, p.getZ(top)),
     };
-  }, [geometry, maps, sheet, team]);
+  }, [geometry, maps, team]);
 
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
@@ -218,6 +231,12 @@ function Castle({ index, playerId, team, hp, maxHp, falling = false }: CastlePro
     { x: outer * 1.94, z: 0.55, base: 0.7, height: 1.55, size: 0.62 },
     { x: outer * (index > 1 ? 1.75 : -1.75), z: -1.15, base: 0.7, height: 1.9, size: 0.58 },
   ];
+  // What somebody has made themselves is there to be seen.
+  if (flag)
+    for (const p of poles) {
+      p.height += 0.62;
+      p.size *= 1.62;
+    }
 
   return (
     <group name={`castle-player${index + 1}`} position={[spot.x, 0, spot.z]}>
@@ -234,7 +253,7 @@ function Castle({ index, playerId, team, hp, maxHp, falling = false }: CastlePro
             <mesh geometry={poleGeometry} material={poleMaterial} scale={[1.5, p.height, 1.5]} castShadow />
             <mesh geometry={knobGeometry} material={goldMaterial} position={[0, p.height + 0.03, 0]} />
             <mesh geometry={poleGeometry} material={goldMaterial} position={[-p.size * 0.58, p.height - 0.1, 0.05]} rotation-z={-Math.PI / 2} scale={[1, p.size * 1.16, 1]} />
-            <mesh material={look.banner} position={[0, p.height - 0.1 - p.size * 0.75, 0.06]} castShadow>
+            <mesh material={cloth} position={[0, p.height - 0.1 - p.size * 0.75, 0.06]} castShadow>
               <planeGeometry args={[p.size, p.size * 1.5, 4, 8]} />
             </mesh>
           </group>

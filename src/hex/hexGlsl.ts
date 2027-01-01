@@ -30,6 +30,8 @@ export const hexUniforms = {
   uMarks: { value: picture(marks) },
   uTurn: { value: new THREE.Color(TEAM_LIGHT.blue) },
   uDoom: { value: new THREE.Color(MAP.hazard === 'ice' ? '#7fd4ff' : '#ff5a1e') },
+  /** 1 while the player picks a tile: the lines between the tiles come forward. */
+  uPick: { value: 0 },
   uTime,
 };
 
@@ -86,6 +88,7 @@ export const HEX_GLSL = /* glsl */ `
   uniform sampler2D uMarks;
   uniform vec3 uTurn;
   uniform vec3 uDoom;
+  uniform float uPick;
   uniform vec4 uCastles[4];
   uniform vec3 uCastleTones[4];
   const vec2 CASTLE_HALF = vec2(${CASTLE_HALF[0].toFixed(3)}, ${CASTLE_HALF[1].toFixed(3)});
@@ -135,6 +138,7 @@ export const HEX_GLSL = /* glsl */ `
 
   /** The light the board casts on the ground at p. */
   vec3 hexLight(vec2 p, float time) {
+    float grain = max(length(dFdx(p)), length(dFdy(p)));
     vec3 round = castleLight(p, time);
     if (abs(p.x) > ${(BOARD_X + 2.4).toFixed(2)} || abs(p.y) > ${(BOARD_Z + 2.2).toFixed(2)}) return round;
     vec2 c = hexCell(p);
@@ -144,6 +148,8 @@ export const HEX_GLSL = /* glsl */ `
     if (me.a > 0.9 && me.a < 0.97) return round;
     vec4 mark = hexAt(uMarks, c);
     bool held = me.a > 0.9;
+    // No line is thinner than what the screen can show; otherwise it breaks into dots.
+    float fine = grain * 0.75;
     float edge = 10.0;
     vec3 light = vec3(0.0);
     float line = 0.0;
@@ -161,17 +167,17 @@ export const HEX_GLSL = /* glsl */ `
       bool wall = other && o.a < 0.97;
       bool same = held && other && distance(o.rgb, me.rgb) < 0.02;
       if (held && !same) {
-        line = max(line, smoothstep(0.032, 0.012, abs(d - 0.04)));
+        line = max(line, smoothstep(0.024 + fine, 0.008 + fine * 0.3, abs(d - 0.04)));
         halo += exp(-d * 6.5);
       } else if (same) {
-        if (!wall) inner = max(inner, smoothstep(0.03, 0.0, d));
+        if (!wall) inner = max(inner, smoothstep(0.02 + fine, 0.0, d));
       }
       if (other && !same && !wall) light += o.rgb * exp(-d * 11.0) * 0.42;
-      if (!held && (!other || wall) && (me.a > 0.4 || o.a > 0.4)) open = max(open, smoothstep(0.026, 0.004, d));
+      if (!held && (!other || wall) && (me.a > 0.4 || o.a > 0.4)) open = max(open, smoothstep(0.012 + fine, 0.004, d));
     }
     float breathe = 0.88 + 0.12 * sin(time * 1.7 + p.x * 0.6 + p.y * 0.4);
-    if (held) light += me.rgb * (line * 1.7 + halo * 0.5 * breathe + inner * 0.24 + 0.055);
-    light += vec3(0.42, 0.44, 0.34) * open * 0.17;
+    if (held) light += me.rgb * (line * 1.7 + halo * 0.5 * breathe + inner * (0.3 + 0.25 * uPick) + 0.055);
+    light += vec3(0.42, 0.44, 0.34) * open * (0.2 + 0.3 * uPick);
 
     // Tiles a tap can act on.
     float beat = 0.5 + 0.5 * sin(time * 3.4 - length(q) * 2.0);
@@ -189,7 +195,7 @@ export const HEX_GLSL = /* glsl */ `
       float stripe = smoothstep(0.35, 0.5, abs(fract((p.x + p.y) * 1.1 - time * 0.35) - 0.5) * 1.4) * step(0.085, edge);
       light += uDoom * (ring * (1.0 + beat * 0.8) + fade * 0.35 + stripe * 0.3 + 0.06);
     }
-    if (mark.a > 0.5) light += vec3(1.0, 0.95, 0.8) * (ring * 0.9 + 0.12);
+    if (mark.a > 0.5) light += vec3(1.0, 0.95, 0.8) * (ring * 1.5 + fade * 0.35 + 0.3);
     return light + round;
   }
 `;

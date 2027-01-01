@@ -1,8 +1,8 @@
 /** How many pixels the map is drawn with, per CSS pixel. The HUD is always as sharp as the screen. */
 import { COARSE_POINTER } from '../scene/view';
 
-const STEPS = [0.8, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
-const most = (touch: boolean) => Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio, touch ? 2.5 : 1.75);
+const STEPS = [0.8, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75];
+const most = (touch: boolean) => Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio, touch ? 2.75 : 1.75);
 
 /** What has been found out about the device so far. */
 export interface Judgement {
@@ -14,16 +14,19 @@ export interface Judgement {
   tried: { sharpness: number; ms: number } | null;
   /** Milliseconds a frame takes whatever is drawn: a phone saving its battery shows thirty pictures a second, no more. */
   pace: number;
+  /** The shadows are renewed less often already. */
+  sparing: boolean;
 }
-export const newJudgement = (): Judgement => ({ smooth: 0, rough: 0, cap: Infinity, tried: null, pace: 0 });
+export const newJudgement = (): Judgement => ({ smooth: 0, rough: 0, cap: Infinity, tried: null, pace: 0, sparing: false });
 
 /**
- * How slow a frame may be before sharpness is given up for speed. On a phone a
- * blurred map is worse than a few frames less, the more so the blurrier it gets.
+ * How slow a frame may be before sharpness is given up for speed. The game is
+ * one of turns: on a phone a blurred map, on which nobody can tell the squads
+ * and tiles apart, is far worse than fewer pictures a second.
  */
-const patience = (sharpness: number, touch: boolean) => (!touch ? 23 : sharpness > 1.75 ? 26 : sharpness > 1.5 ? 36 : 48);
+const patience = (sharpness: number, touch: boolean) => (!touch ? 23 : sharpness > 2 ? 30 : sharpness > 1.75 ? 55 : 80);
 
-/** Looks at one measurement and answers how sharp to draw from now on. `sparing`: nothing is left to give up but the shadows. */
+/** Looks at one measurement and answers how sharp to draw from now on. `sparing`: first the shadows are renewed less often. */
 export function judge(j: Judgement, sharpness: number, ms: number, touch: boolean, top = most(touch)): { sharpness: number; sparing?: boolean } {
   if (j.tried) {
     const { tried } = j;
@@ -41,7 +44,10 @@ export function judge(j: Judgement, sharpness: number, ms: number, touch: boolea
   if (j.rough >= 2) {
     j.rough = 0;
     const lower = STEPS.filter((x) => x < sharpness - 0.01).pop();
-    if (lower === undefined) return { sharpness, sparing: true };
+    if (lower === undefined || (touch && !j.sparing)) {
+      j.sparing = true;
+      return { sharpness, sparing: true };
+    }
     j.cap = lower;
     j.tried = { sharpness, ms };
     return { sharpness: lower };
@@ -55,7 +61,7 @@ export function judge(j: Judgement, sharpness: number, ms: number, touch: boolea
 }
 
 // ── Remembered from one visit to the next ──────────────────────────────
-const KEY = 'dice-dominion.sharpness';
+const KEY = 'dice-dominion.sharpness.2';
 export function keepSharpness(sharpness: number) {
   try {
     localStorage.setItem(KEY, String(sharpness));
@@ -71,7 +77,10 @@ export const FIRST_SHARPNESS = (() => {
   } catch {
     // No storage.
   }
-  const low = COARSE_POINTER ? 1.5 : 1;
-  const usual = COARSE_POINTER ? 2 : 1.75;
+  const low = COARSE_POINTER ? 2 : 1;
+  const usual = COARSE_POINTER ? 2.5 : 1.75;
   return Math.min(most(COARSE_POINTER), Number.isFinite(kept) ? Math.max(low, kept) : usual);
 })();
+
+/** What the player has asked for instead of the above: as sharp as the screen, or as smooth as can be. */
+export const fixedSharpness = (picture: 'auto' | 'sharp' | 'smooth') => (picture === 'auto' ? null : picture === 'sharp' ? Math.min(window.devicePixelRatio, COARSE_POINTER ? 3 : 2) : Math.min(window.devicePixelRatio, COARSE_POINTER ? 1.5 : 1));

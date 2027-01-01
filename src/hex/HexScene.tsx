@@ -14,7 +14,7 @@ import { Cavalry } from './Cavalry';
 import { Dice } from './Dice';
 import { Ground } from './Ground';
 import { HexCamera } from './HexCamera';
-import { Bridges, Marks, Prizes, Tower } from './Landmarks';
+import { Aim, Bridges, Marks, Prizes, Tower } from './Landmarks';
 import { LAND } from './land';
 import { uTime } from './materials';
 import { Dragon } from './Dragon';
@@ -106,6 +106,7 @@ export function HexScene({ onReady }: { onReady: () => void }) {
         {MAP.hazard === 'dragon' && <Dragon />}
         <Weather />
         <Marks />
+        <Aim />
         <Effects />
         <Dice />
       </group>

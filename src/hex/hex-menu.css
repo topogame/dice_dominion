@@ -106,6 +106,18 @@
   height: 74px;
   clip-path: polygon(50% 1%, 98% 9%, 97% 46%, 87% 73%, 50% 99%, 13% 73%, 3% 46%, 2% 9%);
 }
+.hx-seats img.is-flag {
+  clip-path: none;
+}
+.hx .is-room .hx-seats button {
+  min-width: 0;
+}
+.hx-seats small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .hx-seats i {
   position: absolute;
   right: 4px;
@@ -698,5 +710,383 @@
   .hx .hx-setup .hx-row button {
     padding: 0 9px;
     font-size: 15px;
+  }
+}
+
+/* ── The player's own name and banner ─ */
+.hx .hx-me {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(18px + env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 62px;
+  padding: 0 20px 0 12px;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--paper);
+}
+.hx-me img {
+  width: 32px;
+  height: 48px;
+}
+.hx-me svg {
+  width: 28px;
+  height: 28px;
+  color: var(--gold-bright);
+}
+.hx-sancak {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 30px;
+  width: min(900px, 95vw);
+  padding: 24px 28px;
+}
+.hx-sancak-flag {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+}
+.hx-hung {
+  position: relative;
+  padding-top: 7px;
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.6));
+}
+.hx-hung::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -12px;
+  right: -12px;
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold-deep));
+}
+.hx-hung img {
+  display: block;
+  width: 160px;
+  height: 240px;
+}
+.hx-sancak-flag b {
+  max-width: 100%;
+  font-size: 23px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.hx-sancak-flag b.is-none {
+  color: var(--dim);
+  font-weight: 500;
+}
+.hx .hx-sancak-flag .hx-plain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.hx-sancak-flag svg {
+  width: 21px;
+  height: 21px;
+}
+.hx-sancak-side {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 16px;
+}
+.hx-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+.hx .hx-tabs button {
+  height: 44px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--dim);
+  border: 1.5px solid rgb(216 173 92 / 0.28);
+  border-radius: 7px;
+  background: rgb(8 11 17 / 0.6);
+}
+.hx .hx-tabs button.on {
+  color: #fff3d9;
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, rgb(216 173 92 / 0.34), rgb(124 85 33 / 0.3));
+}
+.hx-sancak-body {
+  display: grid;
+  align-content: center;
+  height: 262px;
+}
+.hx-sancak .hx-book-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+}
+.hx .hx-sancak .hx-book-buttons button {
+  width: 100%;
+  min-width: 0;
+}
+.hx-sancak p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.hx-naming {
+  display: grid;
+  gap: 16px;
+}
+.hx-naming input {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px;
+  font: 700 23px 'Spectral', Georgia, serif;
+  color: #fff3d9;
+  border: 1.5px solid var(--gold);
+  border-radius: 8px;
+  outline: none;
+  background: rgb(4 6 10 / 0.75);
+}
+.hx-naming input::placeholder {
+  font-weight: 500;
+  color: var(--dim);
+  opacity: 0.8;
+}
+.hx-letters {
+  display: grid;
+  gap: 5px;
+}
+.hx-letters > div {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+.hx .hx-letters button {
+  flex: 1 1 0;
+  max-width: 52px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff3d9;
+  border-radius: 6px;
+  background: rgb(58 66 82 / 0.72);
+  box-shadow: 0 1.5px 0 rgb(0 0 0 / 0.5);
+}
+.hx .hx-letters button:active {
+  background: var(--gold);
+  color: #14100a;
+}
+.hx .hx-letters button.is-wide {
+  flex-grow: 1.45;
+  max-width: 76px;
+  font-size: 15px;
+  background: rgb(36 42 55 / 0.9);
+}
+.hx .hx-letters button.is-space {
+  flex-grow: 6;
+  max-width: 300px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.hx .hx-letters button.on {
+  color: var(--gold-bright);
+}
+.hx-letters svg {
+  width: 19px;
+  height: 19px;
+}
+.hx-cloths {
+  display: grid;
+  grid-template-columns: 6fr 2fr;
+  gap: 24px;
+}
+.hx-cloths > div {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.hx-cloths > div:last-child {
+  position: relative;
+  grid-template-columns: repeat(2, 1fr);
+}
+.hx-cloths > div:last-child::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: 4px;
+  bottom: 4px;
+  width: 1.5px;
+  background: rgb(216 173 92 / 0.3);
+}
+.hx .hx-cloths button {
+  display: grid;
+  place-items: center;
+  padding: 7px 0;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: rgb(8 11 17 / 0.5);
+}
+.hx-cloths img {
+  display: block;
+  width: min(56px, 78%);
+  aspect-ratio: 2 / 3;
+}
+.hx .hx-cloths button.on,
+.hx .hx-signs button.on {
+  border-color: var(--gold-bright);
+  background: rgb(216 173 92 / 0.2);
+}
+.hx-dye {
+  display: grid;
+  gap: 16px;
+}
+.hx-dyes {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  font-size: 16.5px;
+}
+.hx-dyes > div {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 6px;
+}
+.hx .hx-dyes button {
+  height: 46px;
+  border: 1.5px solid rgb(255 244 220 / 0.25);
+  border-radius: 6px;
+  background: var(--c);
+}
+.hx .hx-dyes button.on {
+  border-color: #0b0e14;
+  box-shadow: 0 0 0 2.5px var(--gold-bright);
+}
+.hx-signs {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 9px;
+}
+.hx .hx-signs button {
+  display: grid;
+  place-items: center;
+  height: 92px;
+  color: #e9dcc0;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: rgb(8 11 17 / 0.5);
+}
+.hx-signs svg {
+  width: 38px;
+  height: 38px;
+}
+@media (max-height: 520px) {
+  /* Six rows need the whole height. */
+  .hx-menu-side.is-settings .hx-title {
+    display: none;
+  }
+  .hx .is-settings .hx-row button {
+    padding: 0 12px;
+  }
+  .hx .hx-me {
+    top: calc(8px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    height: 46px;
+    gap: 9px;
+    padding: 0 15px 0 9px;
+    font-size: 16px;
+  }
+  .hx-me img {
+    width: 23px;
+    height: 34.5px;
+  }
+  .hx-me svg {
+    width: 22px;
+    height: 22px;
+  }
+  .hx-sancak {
+    grid-template-columns: 132px minmax(0, 1fr);
+    gap: 22px;
+    width: min(760px, 97vw);
+    padding: 12px 18px;
+  }
+  .hx-sancak-flag {
+    gap: 7px;
+  }
+  .hx-hung img {
+    width: 110px;
+    height: 165px;
+  }
+  .hx-sancak-flag b {
+    font-size: 17px;
+  }
+  .hx .hx-sancak-flag .hx-plain {
+    height: 38px;
+    font-size: 15px;
+  }
+  .hx-sancak-side {
+    gap: 9px;
+  }
+  .hx .hx-tabs button {
+    height: 34px;
+    font-size: 15.5px;
+  }
+  .hx-sancak-body {
+    height: 200px;
+  }
+  .hx-sancak p {
+    font-size: 14px;
+  }
+  .hx-naming {
+    gap: 7px;
+  }
+  .hx .hx-letters button {
+    height: 35px;
+  }
+  .hx-naming input {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 18px;
+  }
+  .hx-cloths {
+    gap: 20px;
+  }
+  .hx-cloths > div {
+    gap: 6px;
+  }
+  .hx-cloths > div:last-child::before {
+    left: -11px;
+  }
+  .hx .hx-cloths button {
+    padding: 5px 0;
+  }
+  .hx-cloths img {
+    width: min(49px, 82%);
+  }
+  .hx-dye {
+    gap: 9px;
+  }
+  .hx-dyes {
+    grid-template-columns: 48px minmax(0, 1fr);
+    font-size: 15px;
+  }
+  .hx .hx-dyes button {
+    height: 42px;
+  }
+  .hx .hx-signs button {
+    height: 84px;
+  }
+  .hx-signs svg {
+    width: 32px;
+    height: 32px;
   }
 }

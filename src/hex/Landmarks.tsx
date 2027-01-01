@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { BonusType } from '../types/GameTypes';
+import type { BonusType, PlayerColor, UnitKind } from '../types/GameTypes';
 import { strikeOdds } from '../core/HexAi';
+import { REBEL } from '../core/HexGrid';
 import { COARSE_POINTER } from '../scene/view';
-import { useSettings } from '../settings';
+import { say, useSettings } from '../settings';
 import { currentPlayer, useGame } from '../state/game';
 import { cellToWorld } from '../theme';
 import { useMaps, useShapes, type PropName } from './assets';
 import { flameGeometry, flameMaterial } from './Castles';
 import { BRIDGES, CASTLES, TOWER, groundHeight } from './map';
-import { propMaterial, uTime } from './materials';
+import { kindText } from './HexHud';
+import { TEAM_LIGHT, propMaterial, uTime } from './materials';
+import { kindCanvas } from './banners';
 
 /** Light that stands in the air: a shaft over the tower, a haze over a crystal. Always turned to the camera. */
 export function haloMaterial(color: string, power: number, shaft: boolean) {
@@ -292,6 +295,93 @@ function plate(text: string, good: number) {
   const m = new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
   plates.set(text, m);
   return m;
+}
+
+// ── Under the finger ───────────────────────────────────────────────────
+const sprite = (canvas: HTMLCanvasElement) => {
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
+};
+const signs = new Map<string, THREE.SpriteMaterial>();
+/** The sign of a kind of squad, to hang over the tile it is meant for. */
+function signOf(team: PlayerColor, kind: UnitKind) {
+  const key = `${team} ${kind}`;
+  if (!signs.has(key)) signs.set(key, sprite(kindCanvas(team, kind)));
+  return signs.get(key)!;
+}
+const names = new Map<string, { material: THREE.SpriteMaterial; wide: number }>();
+/** A plate that says what a squad is and what it can do. */
+function nameplate(title: string, sub: string, tone: string) {
+  const key = `${title} ${sub} ${tone}`;
+  const known = names.get(key);
+  if (known) return known;
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d')!;
+  const big = '700 46px "Spectral", Georgia, serif';
+  const small = '500 34px "Spectral", Georgia, serif';
+  ctx.font = big;
+  const a = ctx.measureText(title).width;
+  ctx.font = small;
+  c.width = Math.ceil(Math.max(a, ctx.measureText(sub).width) + 64);
+  c.height = 128;
+  ctx.fillStyle = 'rgba(8,11,17,0.94)';
+  ctx.strokeStyle = tone;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.roundRect(4, 4, c.width - 8, 120, 20);
+  ctx.fill();
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = big;
+  ctx.fillStyle = '#fff3d9';
+  ctx.fillText(title, c.width / 2, 43);
+  ctx.font = small;
+  ctx.fillStyle = '#cfc3a8';
+  ctx.fillText(sub, c.width / 2, 90);
+  const made = { material: sprite(c), wide: c.width / 128 };
+  names.set(key, made);
+  return made;
+}
+
+/** What the finger, or the pointer, is on: the squad about to be set down there, or the name of the one that stands there. */
+export function Aim() {
+  useSettings((s) => s.lang);
+  useGame((s) => s.version);
+  const hover = useGame((s) => s.hover);
+  const phase = useGame((s) => s.phase);
+  const kind = useGame((s) => s.kind);
+  const valid = useGame((s) => s.valid);
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  const mark = useRef<THREE.Sprite>(null);
+  // A mouse passes over many squads; only the one it rests on is named.
+  const [rested, setRested] = useState<string | null>(null);
+  useEffect(() => {
+    setRested(null);
+    const t = setTimeout(() => setRested(hover), COARSE_POINTER ? 120 : 380);
+    return () => clearTimeout(t);
+  }, [hover]);
+  useFrame(({ clock }) => {
+    if (mark.current) mark.current.position.y = 1.62 + Math.sin(clock.elapsedTime * 5) * 0.06;
+  });
+  if (!hover || phase === 'combat' || phase === 'over') return null;
+  const { grid, gs, tappable } = useGame.getState();
+  const [x, y] = hover.split(',').map(Number);
+  const cell = grid[y]?.[x];
+  if (!cell) return null;
+  const [wx, wz] = cellToWorld(x, y);
+  if (phase === 'placing' && valid.has(hover)) return <sprite ref={mark} material={signOf(currentPlayer(gs).color, kind)} position={[wx, 1.62, wz]} scale={[0.95, 1.064, 1]} renderOrder={22} />;
+  if (rested !== hover || tappable.has(hover) || cell.type !== 'unit' || !cell.ownerId) return null;
+  const raider = cell.ownerId === REBEL;
+  const { name, sub } = raider ? { name: say('Barbarians', 'Barbarlar'), sub: say('attack everybody', 'herkese saldırır') } : kindText(cell.kind ?? 'rider');
+  const tone = TEAM_LIGHT[gs.players[cell.ownerId]?.color ?? 'purple'];
+  const { material, wide } = nameplate(name, sub, tone);
+  // As large on screen wherever the camera is.
+  const unit = (2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360) * camera.position.length()) / size.height;
+  const tall = unit * (COARSE_POINTER ? 46 : 50);
+  return <sprite material={material} position={[wx, 2.1, wz]} scale={[tall * wide, tall, 1]} center={[0.5, 0]} renderOrder={23} />;
 }
 
 export function Marks() {

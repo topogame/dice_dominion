@@ -6,7 +6,8 @@ import { QUESTS, questOf } from '../core/Campaign';
 import { MAP } from '../core/maps';
 import { choose, say, useSay, useSettings } from '../settings';
 import { room, useRoom } from '../net/room';
-import { currentPlayer, isMine, isPerson, nameOf, shortOf, useGame, viewerOf, type CombatView, type Phase, type TurnOption } from '../state/game';
+import { currentPlayer, isMine, isPerson, nameOf, personOf, shortOf, useGame, viewerOf, type CombatView, type Phase, type TurnOption } from '../state/game';
+import { usePeople } from '../state/people';
 import { useProgress } from '../state/progress';
 import { HEX_ROW, HEX_W, KINGDOMS, cellToWorld } from '../theme';
 import { COARSE_POINTER } from '../scene/view';
@@ -16,6 +17,7 @@ import { cameraCalls } from './HexCamera';
 import { BOARD_X, BOARD_Z, CASTLES, riverX } from './map';
 import { TEAM_LIGHT } from './materials';
 import { deedText } from './deeds';
+import { KIND_SIGN, bannerUrl, read, signRule } from './banners';
 import './hex-hud.css';
 
 const kingdom = (team: PlayerColor) => ({ '--k': TEAM_LIGHT[team] }) as CSSProperties;
@@ -80,13 +82,11 @@ export const giftOf = (team: KingdomColor): { short: string; title: string } =>
     red: { short: say('Fury', 'Öfke'), title: say('+1 to the first attack of a turn', 'Turun ilk saldırısına +1') },
   })[team];
 
-const KIND_ART: Record<UnitKind, ReactNode> = {
-  rider: <path d="M4 21 L6.2 14.5 C4.6 12.4 5.2 8.6 8 6.6 L8.4 3.4 L10.6 5.6 C14.4 5.4 17.6 8 19.2 12.4 L20 15 L17.6 16.6 L15 14 L12.8 13.9 C13 16.2 14.6 17.8 14.8 21 Z M11.2 8.4 A1 1 0 1 0 11.3 8.4 Z" fill="currentColor" fillRule="evenodd" />,
-  archer: <path d="M5 3 C15 4 20 9 21 19 L19.2 18.6 C18 10.6 13.4 6 5.4 4.8 Z M5 3 L21 19 M3 21 L13.5 10.5 M13.5 10.5 L9.6 10.9 M13.5 10.5 L13.1 14.4 M3 21 L3.4 17.6 M3 21 L6.4 20.6" fill="currentColor" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" />,
-  guard: <path d="M12 2 L20.5 4.6 V11.6 C20.5 16.8 17 20.4 12 22.4 C7 20.4 3.5 16.8 3.5 11.6 V4.6 Z M12 5 V19.2 C15.6 17.4 17.9 14.9 17.9 11.4 V6.8 Z" fill="currentColor" fillRule="evenodd" />,
-  siege: <path d="M2.5 17.4 H21.5 V19 H19.9 A2.6 2.6 0 1 1 15 19 H9 A2.6 2.6 0 1 1 4.1 19 H2.5 Z M7.4 17 L12 9.8 L16.6 17 H14.6 L12 13 L9.4 17 Z M11.1 12.6 L19 4.4 L20.3 5.7 L12.5 13.6 Z M3.2 5.2 A2.7 2.7 0 1 0 3.3 5.2 Z" transform="translate(0 -0.6)" fill="currentColor" fillRule="evenodd" />,
-};
-export const KindIcon = ({ kind }: { kind: UnitKind }) => <Icon>{KIND_ART[kind]}</Icon>;
+export const KindIcon = ({ kind }: { kind: UnitKind }) => (
+  <Icon>
+    <path d={KIND_SIGN[kind]} fill="currentColor" fillRule={signRule(KIND_SIGN[kind])} />
+  </Icon>
+);
 export const kindText = (kind: UnitKind): { name: string; sub: string } =>
   ({
     rider: { name: say('Riders', 'Atlı'), sub: say('takes and holds land', 'toprağı alır, tutar') },
@@ -162,12 +162,26 @@ function Hearts({ player }: { player: PlayerState }) {
   );
 }
 
+/** The face of whoever plays a kingdom; a person who has made a banner is known by that. */
+export function Face({ color }: { color: PlayerColor }) {
+  useSettings((s) => s.flag);
+  usePeople();
+  const flag = read(personOf(color)?.flag);
+  return <img src={flag ? bannerUrl(flag, null, 'round') : KINGDOM_ART[color].avatar} alt="" draggable={false} />;
+}
+
+/** The arms of a kingdom, or the banner its player has made. */
+function Arms({ color }: { color: PlayerColor }) {
+  const flag = read(personOf(color)?.flag);
+  return flag ? <img className="is-flag" src={bannerUrl(flag, TEAM_LIGHT[color], 'flag', 240)} alt="" draggable={false} /> : <img src={KINGDOM_ART[color].shield} alt="" draggable={false} />;
+}
+
 /** The player's own plate, in the top left corner. */
 function Lord({ player, active }: { player: PlayerState; active: boolean }) {
   return (
     <div className={`hx-lord${active ? ' is-active' : ''}`} style={kingdom(player.color)}>
       <span className="hx-face">
-        <img src={KINGDOM_ART[player.color].avatar} alt="" draggable={false} />
+        <Face color={player.color} />
       </span>
       <div className="hx-lord-body">
         <b>{nameOf(player.color)}</b>
@@ -206,7 +220,7 @@ function Rival({ player, active }: { player: PlayerState; active: boolean }) {
   return (
     <div title={`${nameOf(player.color)}${who && ` (${who})`}: ${gift.title}`} className={`hx-rival${active ? ' is-active' : ''}${player.isAlive ? '' : ' is-out'}${seat ? ` is-${seat}` : ''}`} style={kingdom(player.color)}>
       <span className="hx-face">
-        <img src={KINGDOM_ART[player.color].avatar} alt="" draggable={false} />
+        <Face color={player.color} />
         <b>{player.isAlive ? player.unitCount : '×'}</b>
         {(seat === 'here' || seat === 'away') && (
           <i className="hx-person">
@@ -513,7 +527,7 @@ function Fight({ combat }: { combat: CombatView }) {
   const rolling = combat.stage === 'rolling';
   const side = (s: CombatView['attacker'], role: string, won: boolean) => (
     <div className={`hx-fighter${rolling ? '' : won ? ' is-winner' : ' is-loser'}`} style={kingdom(teamOf(s.color))}>
-      <img src={KINGDOM_ART[teamOf(s.color)].avatar} alt="" draggable={false} />
+      <Face color={teamOf(s.color)} />
       <span className="hx-roll">
         {rolling ? '?' : s.roll}
         {s.bonus > 0 && <small>+{s.bonus}</small>}
@@ -607,6 +621,8 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
   const choosingKind = phase === 'placing' && yours;
   const choosingMove = phase === 'choosing' && yours;
 
+  /** Somebody's turn is announced between two of the banners they have made. */
+  const flagged = !!banner && banner.text === nameOf(teamOf(banner.color)) && !!personOf(teamOf(banner.color))?.flag;
   return (
     <div className={`hx-hud${combat ? ' is-duel' : ''}`} style={kingdom(current.color)}>
       <header className="hx-top">
@@ -689,8 +705,10 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
 
       {banner && phase !== 'over' && (
         <div className="hx-banner" key={banner.id} style={kingdom(teamOf(banner.color))}>
+          {flagged && <Arms color={teamOf(banner.color)} />}
           <b>{banner.text}</b>
           {banner.sub && <span>{banner.sub}</span>}
+          {flagged && <Arms color={teamOf(banner.color)} />}
         </div>
       )}
 
@@ -753,7 +771,7 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
       {phase === 'over' && champion && (
         <div className={`hx-end${isMine(gs, champion.id) ? ' is-won' : ''}`} style={kingdom(champion.color)}>
           <div className="hx-end-card hx-panel">
-            <img src={KINGDOM_ART[champion.color].shield} alt="" draggable={false} />
+            <Arms color={champion.color} />
             <small>{shared && isPerson(gs, champion.id) ? say('Victory', 'Zafer') : isMine(gs, champion.id) ? say('Victory is yours', 'Zafer senin') : say('You have lost', 'Yenildin')}</small>
             <b>{nameOf(champion.color)}</b>
             <span>{verdict(gs.currentTurn, how, champion)}</span>
@@ -763,8 +781,8 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
                 .sort((a, b) => hexShare(b) - hexShare(a))
                 .map((p) => (
                   <span key={p.id} className={isMine(gs, p.id) ? 'is-me' : ''}>
-                    <img src={KINGDOM_ART[p.color].avatar} alt="" draggable={false} />
-                    {shortOf(p.color)} <em>{p.isAlive ? percent(hexShare(p)) : '×'}</em>
+                    <Face color={p.color} />
+                    <b>{shortOf(p.color)}</b> <em>{p.isAlive ? percent(hexShare(p)) : '×'}</em>
                   </span>
                 ))}
             </div>

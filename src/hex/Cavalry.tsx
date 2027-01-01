@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import type { PlayerColor, UnitKind } from '../types/GameTypes';
 import { REBEL, hexNeighbours, hexSymbol } from '../core/HexGrid';
 import { fx, useGame, type Cell } from '../state/game';
 import { COLS, KINGDOMS, ROWS, cellToWorld } from '../theme';
-import { url, useMaps, useShapes } from './assets';
+import { useMaps, useShapes } from './assets';
 import { FLIGHT, battle, dust, embers } from './battle';
 import { DECK_Y, groundHeight } from './map';
 import { TEAM_CLOTH, propMaterial, uTime, type Troop } from './materials';
+import { KIND_BOX, SHEET, kindSheet, sheetPlace } from './banners';
 
 /** What a squad looks like: one of the four kinds, or a band of barbarians. */
 type Look = UnitKind | 'raider';
@@ -30,15 +30,18 @@ interface Drill {
   stride: number;
 }
 const DRILL: Record<Look, Drill> = {
-  rider: { model: 'horse', rest: [[0.02, 0.32, 0], [-0.35, -0.16, 0.37], [0.36, -0.22, 0.71]], line: [[0, 0.04], [-0.42, 0], [0.42, 0]], scale: 0.82, haunch: 0.2, shoots: false, back: 0.42, reach: 0.68, stride: 15 },
-  archer: { model: 'archer', rest: [[-0.2, 0.28, 0], [0.24, 0.2, 0.4], [-0.38, -0.18, 0.7], [0.1, -0.24, 0.2]], line: [[-0.17, 0.12], [0.17, 0.12], [-0.5, 0], [0.5, 0]], scale: 0.98, haunch: 0.04, shoots: true, back: 0, reach: 0, stride: 13 },
-  guard: { model: 'guard', rest: [[0, 0.24, 0], [-0.34, -0.02, 0.4], [0.34, -0.06, 0.75]], line: [[0, 0.1], [-0.3, 0.04], [0.3, 0.04]], scale: 1.02, haunch: 0.04, shoots: false, back: 0.18, reach: 0.82, stride: 12 },
-  siege: { model: 'engine', rest: [[0, 0, 0]], line: [[0, 0]], scale: 1.02, haunch: 0.34, shoots: true, back: 0, reach: 0, stride: 0 },
-  raider: { model: 'raider', rest: [[-0.1, 0.32, 0], [0.34, 0.14, 0.45], [-0.4, -0.06, 0.8], [0.08, -0.26, 0.25]], line: [[-0.18, 0.12], [0.2, 0.06], [-0.54, -0.02], [0.56, 0]], scale: 1.0, haunch: 0.04, shoots: false, back: 0.3, reach: 0.84, stride: 14 },
+  rider: { model: 'horse', rest: [[-0.27, 0.16, 0], [0.29, -0.08, 0.45]], line: [[-0.34, 0.06], [0.34, 0]], scale: 1.02, haunch: 0.2, shoots: false, back: 0.42, reach: 0.68, stride: 15 },
+  archer: { model: 'archer', rest: [[0.02, 0.28, 0], [-0.4, -0.06, 0.4], [0.4, -0.1, 0.7]], line: [[0, 0.12], [-0.4, 0], [0.4, 0]], scale: 1.24, haunch: 0.04, shoots: true, back: 0, reach: 0, stride: 13 },
+  guard: { model: 'guard', rest: [[0, 0.26, 0], [-0.41, 0, 0.4], [0.41, -0.04, 0.75]], line: [[0, 0.1], [-0.38, 0.04], [0.38, 0.04]], scale: 1.26, haunch: 0.04, shoots: false, back: 0.18, reach: 0.82, stride: 12 },
+  siege: { model: 'engine', rest: [[0, 0, 0]], line: [[0, 0]], scale: 1.2, haunch: 0.34, shoots: true, back: 0, reach: 0, stride: 0 },
+  raider: { model: 'raider', rest: [[-0.04, 0.3, 0], [0.4, 0, 0.45], [-0.42, -0.08, 0.8]], line: [[0, 0.12], [-0.42, 0.02], [0.42, 0]], scale: 1.24, haunch: 0.04, shoots: false, back: 0.3, reach: 0.84, stride: 14 },
 };
 const LOOKS = Object.keys(DRILL) as Look[];
-const MOST = 4;
+const MOST = 3;
 const STANDARD_SCALE = 0.95;
+/** How wide a squad's banner is, and how many CSS pixels of it there should be at least, however far the camera. */
+const FLAG = 0.5;
+const FLAG_PX = 15;
 const MAX_GHOSTS = 64;
 const SQUADS = COLS * ROWS + MAX_GHOSTS;
 
@@ -181,28 +184,28 @@ function useTroop(name: Look | 'standard', count: number) {
   }, [shape, maps, count, name]);
 }
 
-/** Small banners, one per squad, each showing its kingdom's part of the banner sheet. */
+/** Small banners, one per squad: the cloth of its kingdom with the sign of its kind. */
 function useBanners(count: number) {
-  const sheet = useTexture(url('banners.webp'));
   return useMemo(() => {
+    const sheet = new THREE.CanvasTexture(kindSheet());
     sheet.colorSpace = THREE.SRGBColorSpace;
-    const geometry = new THREE.PlaneGeometry(0.36, 0.54, 3, 5).translate(0, -0.27, 0.02);
+    sheet.anisotropy = 4;
+    const geometry = new THREE.PlaneGeometry(FLAG, (FLAG * KIND_BOX[1]) / KIND_BOX[0], 3, 4).translate(0, (-0.5 * FLAG * KIND_BOX[1]) / KIND_BOX[0], 0.02);
     const place = new THREE.InstancedBufferAttribute(new Float32Array(count), 1);
     place.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aPlace', place);
-    const material = new THREE.MeshStandardMaterial({ map: sheet, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, emissive: '#ffffff', emissiveMap: sheet, emissiveIntensity: 0.38 });
+    const material = new THREE.MeshStandardMaterial({ map: sheet, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, emissive: '#ffffff', emissiveMap: sheet, emissiveIntensity: 0.62 });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uTime;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float aPlace;\nuniform float uTime;')
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + aPlace) * 0.2, uv.y);\nvEmissiveMapUv = vMapUv;')
-        .replace('#include <begin_vertex>', 'vec3 transformed = position;\nfloat loose = 1.0 - uv.y;\ntransformed.z += sin(uTime * 2.3 + instanceMatrix[3][0] * 2.0 + loose * 3.2) * 0.06 * loose;');
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = vec2((uv.x + aPlace) / ${SHEET}.0, uv.y);\nvEmissiveMapUv = vMapUv;`)
+        .replace('#include <begin_vertex>', 'vec3 transformed = position;\nfloat loose = 1.0 - uv.y;\ntransformed.z += sin(uTime * 2.3 + instanceMatrix[3][0] * 2.0 + loose * 3.2) * 0.04 * loose;');
     };
     material.customProgramCacheKey = () => 'squad-banner';
     return { geometry, material, place };
-  }, [sheet, count]);
+  }, [count]);
 }
-const BANNER_ORDER: PlayerColor[] = ['blue', 'yellow', 'green', 'red', 'purple'];
 const lookOf = (owner: string, kind?: UnitKind): Look => (owner === REBEL ? 'raider' : (kind ?? 'rider'));
 
 /** Every squad on the board, and those still falling. */
@@ -320,8 +323,12 @@ export function Cavalry() {
     });
   }, []);
 
-  useFrame((_, delta) => {
+  useFrame(({ camera, size }, delta) => {
     const t = battle.time;
+    const lens = camera as THREE.PerspectiveCamera;
+    /** Pixels one step on the ground takes, near the middle of the board. */
+    const px = size.height / (2 * Math.tan((lens.fov * Math.PI) / 360) * Math.max(1, lens.position.length()));
+    const wave = Math.max(0.84, Math.min(1.5, FLAG_PX / (FLAG * px)));
     const count = { rider: 0, archer: 0, guard: 0, siege: 0, raider: 0 };
     let nf = 0;
     const raiseDust = t - lastDust.current > 0.05;
@@ -344,7 +351,7 @@ export function Cavalry() {
       troops.current[look].move.setXYZW(n, gone > 0 ? 1 + gone : Math.min(1, glow), gait, beat, lance);
     };
     /** The squad's standard, leaning by `lean`, its cloth shrinking away as it burns. */
-    const standard = (team: PlayerColor, x: number, y: number, z: number, yaw: number, lean: number, seed: number, sway: number, glow: number, gone: number, size = 1) => {
+    const standard = (team: PlayerColor, look: Look, x: number, y: number, z: number, yaw: number, lean: number, seed: number, sway: number, glow: number, gone: number, size = 1) => {
       euler.set(sway, yaw + 0.25 + Math.sin(t * 1.7 + seed * 8) * 0.12, lean, 'YXZ');
       flagMesh.current.setMatrixAt(nf, out.compose(at.set(x, y, z), quat.setFromEuler(euler), scl.setScalar(STANDARD_SCALE * size)));
       flagMesh.current.setColorAt(nf, CLOTH[team]);
@@ -352,8 +359,8 @@ export function Cavalry() {
       // The cloth hangs from the crossbar and always shows its face.
       pole.set(0, STANDARD_TOP, 0.02).applyMatrix4(out);
       euler.set(-0.12, Math.sin(t * 0.8 + seed * 9) * 0.16, lean * 0.7);
-      bannerMesh.current.setMatrixAt(nf, out.compose(pole, quat.setFromEuler(euler), scl.setScalar(Math.max(0.001, 1 - gone * 1.4) * 1.18 * size)));
-      banners.place.array[nf] = BANNER_ORDER.indexOf(team);
+      bannerMesh.current.setMatrixAt(nf, out.compose(pole, quat.setFromEuler(euler), scl.setScalar(Math.max(0.001, 1 - gone * 1.4) * wave * size)));
+      banners.place.array[nf] = sheetPlace(team, look);
       nf++;
     };
 
@@ -598,7 +605,7 @@ export function Cavalry() {
         figure(u.look, u.team, x, y, z, yaw + turn, rear[i] + rock, 0, Math.max(gait, paw), beat, lance[i], glow, gone);
         s.riders[i] = [x, y, z, yaw + turn];
       }
-      standard(u.team, wx + s.ox + 0.03 * cos - 0.02 * sin, wy + oy + 0.12, wz + s.oz - 0.03 * sin - 0.02 * cos, yaw, 0, u.seed, Math.sin(t * 15 + u.seed * 6) * 0.08 * gait - rear[0] * 0.25, glow, gone, f ? 1 : Math.max(0.001, 1 - hush.current));
+      standard(u.team, u.look, wx + s.ox + 0.03 * cos - 0.02 * sin, wy + oy + 0.12, wz + s.oz - 0.03 * sin - 0.02 * cos, yaw, 0, u.seed, Math.sin(t * 15 + u.seed * 6) * 0.08 * gait - rear[0] * 0.25, glow, gone, f ? 1 : Math.max(0.001, 1 - hush.current));
     }
 
     ghosts.current = ghosts.current.filter((g) => t - g.t0 < BURN_FROM + BURN_TIME);
@@ -619,7 +626,7 @@ export function Cavalry() {
       }
       const engine = g.look === 'siege';
       figure(g.look, g.team, x, y, z, g.yaw, Math.sin(clamp01(a / air) * Math.PI) * (engine ? 0.1 : 0.5), g.roll * down, engine ? 0 : a < air ? 0.7 : 0, t * 11 + g.seed * 6, engine ? 0.3 * down : 1 - down, 0, gone);
-      if (g.standard) standard(g.team, x, y, z, g.yaw, g.roll * -0.95 * smooth(a / 0.6), g.seed, 0, 0, gone);
+      if (g.standard) standard(g.team, g.look, x, y, z, g.yaw, g.roll * -0.95 * smooth(a / 0.6), g.seed, 0, 0, gone);
     }
 
     for (const look of LOOKS) {

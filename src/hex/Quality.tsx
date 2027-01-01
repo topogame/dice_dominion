@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { COARSE_POINTER } from '../scene/view';
 import { judge, keepSharpness, newJudgement } from './sharpness';
@@ -10,6 +10,8 @@ const WINDOW = 80;
 export function Quality({ sharpness, onChange }: { sharpness: number; onChange: (sharpness: number) => void }) {
   const gl = useThree((s) => s.gl);
   const m = useRef({ frames: 0, time: 0, skip: 60, judgement: newJudgement() });
+  // Somebody else decides from now on: the shadows move with everything again.
+  useEffect(() => () => void (gl.shadowMap.autoUpdate = true), [gl]);
   useFrame((_, delta) => {
     const s = m.current;
     // The slowest devices renew the shadows less often.

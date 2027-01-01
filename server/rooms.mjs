@@ -5,7 +5,8 @@
  * itself; the server puts the moves in one order, adds to each a number nobody
  * could have known before (the dice are thrown with it), and hands them out. A
  * move that is not allowed is passed over by every device alike. Nothing is
- * written down, nobody has a name, and a room is forgotten when it is empty.
+ * written down. The name and banner somebody may have chosen are shown to the
+ * others in the room and forgotten with it.
  *
  * No sockets in here: whoever connects is two functions, `send` and `close`,
  * so a whole room can be tried in a test.
@@ -45,6 +46,13 @@ function moveOf(m) {
     (what === 'put' && rest.length === 3 && tile(rest[0], rest[1]) && KINDS.includes(rest[2])) ||
     (what === 'hit' && rest.length === 4 && tile(rest[0], rest[1]) && tile(rest[2], rest[3]));
   return fine ? m : null;
+}
+
+/** What somebody calls themselves, and the six numbers of the banner they have made; anything else is left out. */
+function personOf(who) {
+  const name = typeof who?.name === 'string' ? [...who.name.slice(0, 80).normalize('NFC').replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('') : '';
+  const flag = typeof who?.flag === 'string' && /^\d{1,2}(\.\d{1,2}){5}$/.test(who.flag) ? who.flag : '';
+  return name || flag ? { name, flag } : null;
 }
 
 /** So many of something per minute. */
@@ -92,6 +100,7 @@ export function createRooms({ mostRooms = 1000, log = () => {} } = {}) {
         g: room.g,
         over: room.over,
         ...room.setup,
+        who: Object.fromEntries(room.people.filter((q) => q.who).map((q) => [q.seat, q.who])),
         seats: Object.fromEntries(room.people.map((q) => [q.seat, q.left ? 'left' : q.line ? 'here' : 'away'])),
       });
     }
@@ -235,8 +244,8 @@ export function createRooms({ mostRooms = 1000, log = () => {} } = {}) {
       p.line = line;
       line.send(JSON.stringify({ t: 'key', code: r.code, key: p.key }));
     };
-    const join = (r, seat) => {
-      const p = { seat, key: randomBytes(12).toString('hex'), line: null, left: false, awayAt: 0, ready: false, idle: false };
+    const join = (r, seat, who) => {
+      const p = { seat, who: personOf(who), key: randomBytes(12).toString('hex'), line: null, left: false, awayAt: 0, ready: false, idle: false };
       r.people.push(p);
       enter(r, p);
       return p;
@@ -248,7 +257,7 @@ export function createRooms({ mostRooms = 1000, log = () => {} } = {}) {
         if (rooms.size >= mostRooms || !opened.take(who)) return no('busy');
         const r = { code: newCode(), rules: m.rules, state: 'lobby', over: false, setup: setupOf(m, { map: 'vale', level: 'normal', raid: false }), people: [], host: null, g: 0, log: [], sums: new Map(), odd: 0, asked: null, seen: null, timer: null, gather: null, emptyAt: 0 };
         rooms.set(r.code, r);
-        r.host = join(r, SEATS.includes(m.seat) ? m.seat : 'player1');
+        r.host = join(r, SEATS.includes(m.seat) ? m.seat : 'player1', m.who);
         show(r);
       },
       join(m) {
@@ -260,7 +269,7 @@ export function createRooms({ mostRooms = 1000, log = () => {} } = {}) {
         if (r.state !== 'lobby') return no('playing');
         const free = SEATS.filter((s) => !seated(r, s));
         if (!free.length) return no('full');
-        join(r, free.includes(ACROSS[r.host.seat]) ? ACROSS[r.host.seat] : free[0]);
+        join(r, free.includes(ACROSS[r.host.seat]) ? ACROSS[r.host.seat] : free[0], m.who);
         show(r);
       },
       /** The same person again, after a broken connection or a page opened anew. */
@@ -278,6 +287,11 @@ export function createRooms({ mostRooms = 1000, log = () => {} } = {}) {
       },
       leave() {
         if (room) leave(room, person);
+      },
+      who(m) {
+        if (!room) return;
+        person.who = personOf(m.who);
+        show(room);
       },
       sit(m) {
         if (room?.state !== 'lobby' || !SEATS.includes(m.seat) || seated(room, m.seat)) return;

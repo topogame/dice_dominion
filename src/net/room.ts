@@ -12,7 +12,9 @@ import type { Level } from '../core/HexAi';
 import { MAP, type MapId } from '../core/maps';
 import { travel } from '../hex/journey';
 import { clock } from '../state/clock';
+import { useSettings } from '../settings';
 import { currentPlayer, fx, useGame, type Entry, type Move, type Wire } from '../state/game';
+import { ownPerson, usePeople, type Person } from '../state/people';
 
 /**
  * Two devices can only play together if they make the same of every move. Goes
@@ -41,6 +43,8 @@ export interface Room extends RoomSetup {
   g: number;
   over: boolean;
   seats: Record<string, Seat>;
+  /** What the people call themselves, and their banners; missing for those who have not said. */
+  who?: Record<string, Person>;
 }
 /** What can go wrong, as the server calls it, and three things noticed here. */
 export type Trouble = 'code' | 'full' | 'playing' | 'old' | 'new' | 'gone' | 'busy' | 'odd' | 'elsewhere' | 'offline';
@@ -286,6 +290,7 @@ function hear(m: Word) {
       return;
     case 'room': {
       const { t: _, ...room } = m;
+      usePeople.setState(room.who ?? {}, true);
       useRoom.setState({ room, link: 'open', trouble: null });
       return;
     }
@@ -356,17 +361,22 @@ export const invited = (() => {
 
 let followed = false;
 
+// A new name or banner goes to the others at once.
+useSettings.subscribe((s, before) => {
+  if (s.name !== before.name || s.flag !== before.flag) tell({ t: 'who', who: ownPerson() });
+});
+
 // ── What the pages of the menu can do ──────────────────────────────────
 export const room = {
   create(setup: RoomSetup, seat: string) {
     keep(null);
     useRoom.setState({ link: 'opening', trouble: null });
-    open({ t: 'create', rules: RULES, seat, ...setup });
+    open({ t: 'create', rules: RULES, seat, ...setup, who: ownPerson() });
   },
   join(code: string) {
     keep(null);
     useRoom.setState({ link: 'opening', trouble: null });
-    open({ t: 'join', rules: RULES, code });
+    open({ t: 'join', rules: RULES, code, who: ownPerson() });
   },
   /** Back to the room this device was in. */
   resume() {

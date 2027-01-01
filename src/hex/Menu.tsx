@@ -7,10 +7,12 @@ import { CASTLE_HP, DOMINION, GUARD_POWER, PLAYERS, SIEGE_POWER, TURN_LIMIT } fr
 import { MAPS, MAP_IDS, type MapId } from '../core/maps';
 import { keptRoom, invited, room, useRoom } from '../net/room';
 import { choose, say, useSay, useSettings } from '../settings';
-import { nameOf, savedMatch, useGame, type MatchSetup } from '../state/game';
+import { kingdomName, savedMatch, useGame, type MatchSetup } from '../state/game';
 import { DEEDS, deedDone, nextQuest, streakNow, useProgress } from '../state/progress';
 import { KINGDOM_ART } from '../ui/art';
 import { OnlinePage, RoomPage, troubleText } from './Online';
+import { BannerPage } from './BannerPage';
+import { bannerUrl, read } from './banners';
 import { Icon, Stars, giftOf, pressed, starText } from './HexHud';
 import { url } from './assets';
 import { deedText } from './deeds';
@@ -18,7 +20,7 @@ import { landName, landNote, setupOf } from './journey';
 import { TEAM_LIGHT } from './materials';
 import './hex-menu.css';
 
-type Page = 'home' | 'setup' | 'online' | 'quests' | 'deeds' | 'how' | 'settings';
+type Page = 'home' | 'banner' | 'setup' | 'online' | 'quests' | 'deeds' | 'how' | 'settings';
 
 export const levelName = (level: Level) => ({ easy: say('Easy', 'Kolay'), normal: say('Normal', 'Normal'), hard: say('Hard', 'Zor') })[level];
 
@@ -206,7 +208,7 @@ function Setup({ onPlay, onBack, replaces }: PlayProps & { replaces: boolean }) 
             {PLAYERS.map(({ id, color }) => {
               const n = people.indexOf(id) + 1;
               return (
-                <button key={id} className={s.seat === id ? 'on' : n ? 'is-taken' : ''} aria-pressed={s.seat === id} aria-label={nameOf(color)} style={{ '--k': TEAM_LIGHT[color] } as CSSProperties} onClick={pressed(() => choose({ seat: id }))}>
+                <button key={id} className={s.seat === id ? 'on' : n ? 'is-taken' : ''} aria-pressed={s.seat === id} aria-label={kingdomName(color)} style={{ '--k': TEAM_LIGHT[color] } as CSSProperties} onClick={pressed(() => choose({ seat: id }))}>
                   <img src={KINGDOM_ART[color].shield} alt="" draggable={false} />
                   {s.players > 1 && n > 0 && <i>{n}</i>}
                 </button>
@@ -214,7 +216,7 @@ function Setup({ onPlay, onBack, replaces }: PlayProps & { replaces: boolean }) 
             })}
           </div>
           <p className="hx-gift">
-            <b>{nameOf(team)}</b> {giftOf(team).title}
+            <b>{kingdomName(team)}</b> {giftOf(team).title}
           </p>
           <Choice label={say('Rivals', 'Rakipler')} value={s.level} options={(['easy', 'normal', 'hard'] as Level[]).map((l) => [l, levelName(l)])} onPick={(level) => choose({ level })} />
           <Choice label={say('Players', 'Oyuncu')} value={String(s.players)} options={['1', '2', '3', '4'].map((n) => [n, n])} onPick={(n) => choose({ players: Number(n) })} />
@@ -280,11 +282,11 @@ function Quests({ onPlay, onBack }: PlayProps) {
           <h2>{say(...at.name)}</h2>
           <p>{say(...at.tale)}</p>
           <div className="hx-sides">
-            <img src={KINGDOM_ART[team].shield} alt={nameOf(team)} draggable={false} />
+            <img src={KINGDOM_ART[team].shield} alt={kingdomName(team)} draggable={false} />
             <i>{say('against', 'karşı')}</i>
             {at.rivals.map((r) => {
               const c = PLAYERS.find((p) => p.id === r)!.color;
-              return <img key={r} src={KINGDOM_ART[c].shield} alt={nameOf(c)} draggable={false} />;
+              return <img key={r} src={KINGDOM_ART[c].shield} alt={kingdomName(c)} draggable={false} />;
             })}
           </div>
           <ul>
@@ -360,15 +362,24 @@ export function Menu({ running, onContinue, onNew }: MenuProps) {
   useSay();
   const { room: inside, match, link, trouble } = useRoom();
   // Somebody who followed a friend's link goes straight in.
-  const [page, setPage] = useState<Page>(() => (invited && link === 'off' ? 'online' : 'home'));
-  useEffect(() => room.follow(), []);
+  const settings = useSettings();
+  const { named } = settings;
+  const [page, setPage] = useState<Page>(() => (invited && link === 'off' ? (named ? 'online' : 'banner') : 'home'));
+  /** Where somebody was going who is asked for name and banner first. */
+  const [after, setAfter] = useState<Page>(() => (invited ? 'online' : 'home'));
+  const go = (to: Page) => {
+    setAfter(to);
+    setPage(named ? to : 'banner');
+  };
+  useEffect(() => {
+    if (named) room.follow();
+  }, [named]);
   const waits = !!inside && !match;
   useEffect(() => {
     const back = () => (waits ? room.leave() : page === 'home' ? tellShell({ leave: true }) : setPage('home'));
     window.addEventListener('dd-back', back);
     return () => window.removeEventListener('dd-back', back);
   }, [page, waits]);
-  const settings = useSettings();
   const soundOn = useSoundEnabled();
   const turn = useGame((s) => s.gs.currentTurn);
   const level = useGame((s) => s.level);
@@ -386,6 +397,7 @@ export function Menu({ running, onContinue, onNew }: MenuProps) {
   };
 
   if (waits) return <RoomPage />;
+  if (page === 'banner') return <BannerPage first={!named} onDone={() => setPage(after)} />;
   if (page === 'online' && !match) return <OnlinePage onBack={home} />;
   if (page === 'how') return <Lessons onDone={home} />;
   if (page === 'setup') return <Setup onPlay={onNew} onBack={home} replaces={!!current} />;
@@ -409,9 +421,28 @@ export function Menu({ running, onContinue, onNew }: MenuProps) {
     </button>
   );
 
+  const flag = read(settings.flag);
   return (
     <div className="hx-menu">
-      <div className="hx-menu-side">
+      {page === 'home' && (
+        <button
+          className="hx-me hx-panel"
+          onClick={pressed(() => {
+            setAfter('home');
+            setPage('banner');
+          })}
+        >
+          {flag ? (
+            <img src={bannerUrl(flag, null, 'flag', 96)} alt="" draggable={false} />
+          ) : (
+            <Icon>
+              <path d="M5 2V22M5 3.5H19.5L16 8.5L19.5 13.5H5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </Icon>
+          )}
+          {settings.name || (flag ? say('Your banner', 'Sancağın') : say('Make your banner', 'Sancağını yap'))}
+        </button>
+      )}
+      <div className={`hx-menu-side is-${page}`}>
         <div className="hx-title" lang="en">
           <span>Dice</span> <span>Dominion</span>
         </div>
@@ -426,10 +457,10 @@ export function Menu({ running, onContinue, onNew }: MenuProps) {
             )}
             {!match && trouble && <p className="hx-hint">{troubleText(trouble)}</p>}
             {!match && current && item(say('Continue', 'Devam Et'), `${say('Turn', 'Tur')} ${current.turn} · ${quest ? say(...quest.name) : levelName(current.level)}`, onContinue, !returns)}
-            {!match && item(say('New Match', 'Yeni Savaş'), say('Land, kingdom, players, barbarians', 'Harita, krallık, oyuncu, barbarlar'), () => setPage('setup'), !current && !returns)}
+            {!match && item(say('New Match', 'Yeni Savaş'), say('Land, kingdom, players, barbarians', 'Harita, krallık, oyuncu, barbarlar'), () => go('setup'), !current && !returns)}
             {returns && item(say('Back to the Room', 'Odaya Dön'), say(`With friends · code ${seat.code}`, `Arkadaşlarla · kod ${seat.code}`), room.resume, true)}
-            {!match && !returns && item(say('With Friends', 'Arkadaşlarla'), say('Over the internet, everybody on their own device', 'İnternetten, herkes kendi cihazında'), () => setPage('online'))}
-            {!match && item(say('Campaign', 'Sefer'), say(`12 battles · ${total}/36 stars`, `12 savaş · ${total}/36 yıldız`), () => setPage('quests'))}
+            {!match && !returns && item(say('With Friends', 'Arkadaşlarla'), say('Over the internet, everybody on their own device', 'İnternetten, herkes kendi cihazında'), () => go('online'))}
+            {!match && item(say('Campaign', 'Sefer'), say(`12 battles · ${total}/36 stars`, `12 savaş · ${total}/36 yıldız`), () => go('quests'))}
             <div className="hx-small">
               <button className="hx-plain" onClick={pressed(() => setPage('deeds'))}>
                 {say('Deeds', 'Başarılar')}
@@ -450,6 +481,7 @@ export function Menu({ running, onContinue, onNew }: MenuProps) {
             <Choice label={say('Sound', 'Ses')} value={soundOn} options={[[true, say('On', 'Açık')], [false, say('Off', 'Kapalı')]]} onPick={(v) => sound.setEnabled(v)} />
             <Choice label={say('Music', 'Müzik')} value={settings.music} options={[[true, say('On', 'Açık')], [false, say('Off', 'Kapalı')]]} onPick={(music) => choose({ music })} />
             <Choice label={say('Language', 'Dil')} value={settings.lang} options={[['tr', 'Türkçe'], ['en', 'English']]} onPick={(lang) => choose({ lang })} />
+            <Choice label={say('Picture', 'Görüntü')} value={settings.picture} options={[['auto', say('Auto', 'Oto')], ['sharp', say('Sharp', 'Net')], ['smooth', say('Smooth', 'Akıcı')]]} onPick={(picture) => choose({ picture })} />
             <Choice label={say('Pace', 'Oyun hızı')} value={settings.fast} options={[[false, 'Normal'], [true, say('Fast', 'Hızlı')]]} onPick={(fast) => choose({ fast })} />
             <Choice label={say('Hints', 'İpuçları')} value={settings.tips} options={[[true, say('On', 'Açık')], [false, say('Off', 'Kapalı')]]} onPick={(tips) => choose(tips ? { tips, seen: {} } : { tips })} />
             {back}

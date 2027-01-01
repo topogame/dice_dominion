@@ -24,10 +24,11 @@ describe('sharpness on phones', () => {
     expect(r.low).toBeGreaterThanOrEqual(1.75);
   });
   it('gives up some sharpness where the drawing itself is slow, but no more than needed', () => {
-    const r = settle((s) => 12 * s * s, 2);
-    expect(r.s).toBe(1.5);
+    const r = settle((s) => 9 * s * s, 2.5);
+    expect(r.s).toBe(2);
+    expect(r.low).toBe(2);
   });
   it('goes as low as it must on a very slow one', () => {
-    expect(settle((s) => 45 * s * s, 2).s).toBeLessThanOrEqual(1);
+    expect(settle((s) => 45 * s * s, 2).s).toBeLessThanOrEqual(1.25);
   });
 });

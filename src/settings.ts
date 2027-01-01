@@ -16,6 +16,13 @@ interface Choices {
   raid: boolean;
   /** The score, apart from the sounds of the game. */
   music: boolean;
+  /** How finely the map is drawn: found out by itself, always the finest, or the fastest. */
+  picture: 'auto' | 'sharp' | 'smooth';
+  /** What this person is called, and the banner they have made; see hex/banners.ts. Empty: those of the kingdom. */
+  name: string;
+  flag: string;
+  /** Has been asked for both once. */
+  named: boolean;
   /** Shorter waits while the rivals play. */
   fast: boolean;
   /** Short hints during the first turns. */
@@ -37,7 +44,7 @@ function stored(): Partial<Choices> {
 
 const deviceLang = (): Lang => (typeof navigator !== 'undefined' && /^tr/i.test(navigator.language ?? '') ? 'tr' : 'en');
 
-export const useSettings = create<Choices>(() => ({ lang: deviceLang(), level: 'easy', map: 'vale', seat: 'player1', players: 1, raid: false, music: true, fast: false, tips: true, seen: {}, ...stored() }));
+export const useSettings = create<Choices>(() => ({ lang: deviceLang(), level: 'easy', map: 'vale', seat: 'player1', players: 1, raid: false, music: true, picture: 'auto', name: '', flag: '', named: false, fast: false, tips: true, seen: {}, ...stored() }));
 
 export function choose(patch: Partial<Choices>) {
   useSettings.setState(patch);

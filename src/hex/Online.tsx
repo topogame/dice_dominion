@@ -6,12 +6,13 @@ import { PLAYERS } from '../core/HexGrid';
 import { MAP_IDS } from '../core/maps';
 import { room, useRoom, type Trouble } from '../net/room';
 import { say, useSettings } from '../settings';
-import { nameOf } from '../state/game';
+import { kingdomName } from '../state/game';
 import { KINGDOM_ART } from '../ui/art';
 import { Icon, giftOf, pressed } from './HexHud';
 import { Choice, LandPicture, levelName } from './Menu';
 import { landName, landNote } from './journey';
 import { TEAM_LIGHT } from './materials';
+import { bannerUrl, read } from './banners';
 
 const DIGITS = 5;
 
@@ -169,18 +170,20 @@ export function RoomPage() {
             {PLAYERS.map(({ id, color }) => {
               const seat = r.seats[id];
               const own = id === r.you;
+              const who = r.who?.[id];
+              const flag = read(who?.flag);
               return (
-                <button key={id} className={own ? 'on' : seat ? 'is-taken' : ''} disabled={!!seat} aria-pressed={own} aria-label={nameOf(color)} style={{ '--k': TEAM_LIGHT[color] } as CSSProperties} onClick={pressed(() => room.sit(id))}>
-                  <img src={KINGDOM_ART[color].shield} alt="" draggable={false} />
+                <button key={id} className={own ? 'on' : seat ? 'is-taken' : ''} disabled={!!seat} aria-pressed={own} aria-label={kingdomName(color)} style={{ '--k': TEAM_LIGHT[color] } as CSSProperties} onClick={pressed(() => room.sit(id))}>
+                  {flag ? <img className="is-flag" src={bannerUrl(flag, TEAM_LIGHT[color], 'flag', 128)} alt="" draggable={false} /> : <img src={KINGDOM_ART[color].shield} alt="" draggable={false} />}
                   <small className={seat === 'away' ? 'is-away' : ''}>
-                    {own ? say('You', 'Sen') : seat === 'away' ? say('Away', 'Koptu') : seat ? say('Friend', 'Arkadaş') : r.level ? say('Computer', 'Bilgisayar') : say('Empty', 'Boş')}
+                    {seat === 'away' ? say('Away', 'Koptu') : who?.name ? who.name : own ? say('You', 'Sen') : seat ? say('Friend', 'Arkadaş') : r.level ? say('Computer', 'Bilgisayar') : say('Empty', 'Boş')}
                   </small>
                 </button>
               );
             })}
           </div>
           <p className="hx-gift">
-            <b>{nameOf(team)}</b> {giftOf(team).title}
+            <b>{kingdomName(team)}</b> {giftOf(team).title}
           </p>
           <Choice fixed={!host} label={say('Computer', 'Bilgisayar')} value={r.level ?? 'none'} options={[['none', say('Off', 'Yok')], ...(['easy', 'normal', 'hard'] as Level[]).map((l): [string, string] => [l, levelName(l)])]} onPick={(l) => room.set({ level: l === 'none' ? null : (l as Level) })} />
           <Choice fixed={!host} label={say('Barbarians', 'Barbarlar')} value={r.raid} options={[[false, say('Off', 'Yok')], [true, say('On', 'Var')]]} onPick={(raid) => room.set({ raid })} />

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { buzz } from '../audio/buzz';
 import { COARSE_POINTER } from '../scene/view';
 import { currentPlayer, fx, useGame } from '../state/game';
 import { cellToWorld } from '../theme';
@@ -235,6 +236,8 @@ function BridgeLight() {
 /** Roughly the body of each castle, for a pointer that is on its walls rather than on a tile. */
 const BODIES = CASTLES.map((c) => new THREE.Box3(new THREE.Vector3(c.x - 2.3, 0, c.z - 1.7), new THREE.Vector3(c.x + 2.3, 2.5, c.z + 2.1)));
 const entry = new THREE.Vector3();
+/** How long the name of a squad stays after the finger has let go of it. */
+const LINGER = 1400;
 
 /** Finds the tile under the pointer. One flat sheet catches everything. */
 function Picker() {
@@ -253,32 +256,68 @@ function Picker() {
       }
       return c;
     };
-    return {
-      onPointerMove: (e: ThreeEvent<PointerEvent>) => {
-        const c = cellOf(e);
-        useGame.getState().setHover(c && !COARSE_POINTER ? `${c.x},${c.y}` : null);
-      },
-      onPointerOut: () => useGame.getState().setHover(null),
-      onClick: (e: ThreeEvent<MouseEvent>) => {
-        // A finger may roll a little; a swipe across the board is no tap.
-        if (e.delta > (COARSE_POINTER ? 26 : 10)) return;
-        const { tappable, tapCell } = useGame.getState();
-        let c = cellOf(e);
-        // A finger covers more than one tile: take the nearest one it can mean.
-        if (COARSE_POINTER && (!c || !tappable.has(`${c.x},${c.y}`))) {
-          let best = 1.35;
-          for (const key of tappable) {
-            const [x, y] = key.split(',').map(Number);
-            const [wx, wz] = cellToWorld(x, y);
-            const d = Math.hypot(wx - e.point.x, wz - e.point.z);
-            if (d < best) {
-              best = d;
-              c = { x, y };
-            }
-          }
+    /** A finger covers more than one tile: the nearest one it can mean. */
+    const meant = (e: ThreeEvent<PointerEvent>): Tile | null => {
+      const { tappable } = useGame.getState();
+      let c = cellOf(e);
+      if (c && tappable.has(`${c.x},${c.y}`)) return c;
+      let best = 1.35;
+      let found: Tile | null = null;
+      for (const key of tappable) {
+        const [x, y] = key.split(',').map(Number);
+        const [wx, wz] = cellToWorld(x, y);
+        const d = Math.hypot(wx - e.point.x, wz - e.point.z);
+        if (d < best) {
+          best = d;
+          found = { x, y };
         }
-        if (c) tapCell(c.x, c.y);
+      }
+      return found ?? c;
+    };
+    const point = (c: Tile | null) => {
+      const key = c && `${c.x},${c.y}`;
+      const { hover, tappable, setHover } = useGame.getState();
+      if (key === hover) return false;
+      setHover(key);
+      return !!key && tappable.has(key);
+    };
+    if (!COARSE_POINTER)
+      return {
+        onPointerMove: (e: ThreeEvent<PointerEvent>) => void point(cellOf(e)),
+        onPointerOut: () => useGame.getState().setHover(null),
+        onClick: (e: ThreeEvent<MouseEvent>) => {
+          const c = e.delta > 10 ? null : cellOf(e);
+          if (c) useGame.getState().tapCell(c.x, c.y);
+        },
+      };
+    // A finger lights up the tile it means and may slide on to another; letting go chooses it.
+    let finger = -1;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const release = (wait: number) => {
+      finger = -1;
+      clearTimeout(later);
+      later = setTimeout(() => useGame.getState().setHover(null), wait);
+    };
+    return {
+      onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+        if (!e.isPrimary) return;
+        clearTimeout(later);
+        finger = e.pointerId;
+        if (point(meant(e))) buzz('light');
       },
+      onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+        if (e.pointerId === finger && point(meant(e))) buzz('light');
+      },
+      onPointerUp: (e: ThreeEvent<PointerEvent>) => {
+        if (e.pointerId !== finger) return;
+        const c = meant(e);
+        const { tappable, tapCell } = useGame.getState();
+        const acts = !!c && tappable.has(`${c.x},${c.y}`);
+        release(acts ? 0 : LINGER);
+        if (acts) tapCell(c.x, c.y);
+      },
+      onPointerOut: () => finger >= 0 && release(0),
+      onPointerCancel: () => release(0),
     };
   }, []);
   return (
@@ -316,6 +355,11 @@ export function Ground() {
     syncHexState();
     return useGame.subscribe(syncHexState);
   }, []);
+  useFrame((_, delta) => {
+    const { phase, tappable } = useGame.getState();
+    const goal = (phase === 'placing' || phase === 'attacking') && tappable.size ? 1 : 0;
+    hexUniforms.uPick.value += (goal - hexUniforms.uPick.value) * (1 - Math.exp(-delta * 4));
+  });
 
   return (
     <>

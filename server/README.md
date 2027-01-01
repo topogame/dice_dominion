@@ -2,8 +2,10 @@
 
 The server of the matches over the internet. It knows no rules: every device
 plays the whole match itself, and the server puts the moves in one order and
-adds its share of the dice (`rooms.mjs`). No accounts, no names, no database,
-no packages; rooms live in memory and are gone after a restart.
+adds its share of the dice (`rooms.mjs`). No accounts, no database,
+no packages; rooms live in memory and are gone after a restart. A name and a
+banner somebody has chosen are shown to the others in the room and forgotten
+with it.
 
 - Try it here: `node server/server.mjs` (port 8787); the dev page finds it by itself.
 - Tests: `src/net/room.test.ts` (whole matches between pretended devices),
