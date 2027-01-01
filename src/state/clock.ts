@@ -11,6 +11,8 @@ interface Entry {
 
 const waiting = new Set<Entry>();
 let paused = false;
+/** The time in a rush, when minutes go by at once. */
+let rushed: number | null = null;
 
 function arm(entry: Entry) {
   entry.due = Date.now() + entry.left;
@@ -22,7 +24,7 @@ function arm(entry: Entry) {
 
 export const clock = {
   after(ms: number, run: () => void) {
-    const entry: Entry = { run, left: ms, due: 0, handle: undefined };
+    const entry: Entry = { run, left: ms, due: (rushed ?? 0) + ms, handle: undefined };
     waiting.add(entry);
     if (!paused) arm(entry);
   },
@@ -48,6 +50,28 @@ export const clock = {
       }
       e.left *= share;
       if (!paused) arm(e);
+    }
+  },
+  /** Everything that is waiting happens now, in the order it would have, and what follows from it too, until `done` says it is enough. */
+  rush(done: () => boolean) {
+    if (rushed !== null) return;
+    const was = paused;
+    clock.pause();
+    rushed = 0;
+    for (const e of waiting) e.due = e.left;
+    try {
+      while (!done()) {
+        let next: Entry | undefined;
+        for (const e of waiting) if (!next || e.due < next.due) next = e;
+        if (!next) break;
+        waiting.delete(next);
+        rushed = next.due;
+        next.run();
+      }
+    } finally {
+      for (const e of waiting) e.left = Math.max(0, e.due - rushed);
+      rushed = null;
+      if (!was) clock.resume();
     }
   },
   clear() {

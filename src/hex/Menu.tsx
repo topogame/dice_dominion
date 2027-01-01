@@ -5,10 +5,12 @@ import { QUESTS, dailyQuest, questOf, type Quest } from '../core/Campaign';
 import type { Level } from '../core/HexAi';
 import { CASTLE_HP, DOMINION, GUARD_POWER, PLAYERS, SIEGE_POWER, TURN_LIMIT } from '../core/HexGrid';
 import { MAPS, MAP_IDS, type MapId } from '../core/maps';
+import { keptRoom, invited, room, useRoom } from '../net/room';
 import { choose, say, useSay, useSettings } from '../settings';
 import { nameOf, savedMatch, useGame, type MatchSetup } from '../state/game';
 import { DEEDS, deedDone, nextQuest, streakNow, useProgress } from '../state/progress';
 import { KINGDOM_ART } from '../ui/art';
+import { OnlinePage, RoomPage, troubleText } from './Online';
 import { Icon, Stars, giftOf, pressed, starText } from './HexHud';
 import { url } from './assets';
 import { deedText } from './deeds';
@@ -16,9 +18,9 @@ import { landName, landNote, setupOf } from './journey';
 import { TEAM_LIGHT } from './materials';
 import './hex-menu.css';
 
-type Page = 'home' | 'setup' | 'quests' | 'deeds' | 'how' | 'settings';
+type Page = 'home' | 'setup' | 'online' | 'quests' | 'deeds' | 'how' | 'settings';
 
-const levelName = (level: Level) => ({ easy: say('Easy', 'Kolay'), normal: say('Normal', 'Normal'), hard: say('Hard', 'Zor') })[level];
+export const levelName = (level: Level) => ({ easy: say('Easy', 'Kolay'), normal: say('Normal', 'Normal'), hard: say('Hard', 'Zor') })[level];
 
 /** The rules, a picture and two sentences at a time. */
 const lessons = (): { picture: string; title: string; text: string }[] => [
@@ -93,15 +95,17 @@ interface ChoiceProps<T> {
   value: T;
   options: [T, string][];
   onPick: (v: T) => void;
+  /** Only to be read: somebody else chooses. */
+  fixed?: boolean;
 }
 
-function Choice<T extends string | boolean>({ label, value, options, onPick }: ChoiceProps<T>) {
+export function Choice<T extends string | boolean>({ label, value, options, onPick, fixed }: ChoiceProps<T>) {
   return (
     <div className="hx-row" role="group" aria-label={label}>
       <span>{label}</span>
       <div>
         {options.map(([v, text]) => (
-          <button key={String(v)} className={v === value ? 'on' : ''} aria-pressed={v === value} onClick={pressed(() => onPick(v))}>
+          <button key={String(v)} className={v === value ? 'on' : ''} aria-pressed={v === value} disabled={fixed} onClick={pressed(() => onPick(v))}>
             {text}
           </button>
         ))}
@@ -141,7 +145,7 @@ function Lessons({ onDone }: { onDone: () => void }) {
 }
 
 /** A land in small: every tile of its board. */
-function LandPicture({ id }: { id: MapId }) {
+export function LandPicture({ id }: { id: MapId }) {
   const paths = useMemo(() => {
     const by: Record<string, string> = {};
     MAPS[id].rows.forEach((row, y) =>
@@ -354,12 +358,16 @@ export function Menu({ running, onContinue, onNew }: MenuProps) {
     for (const l of lessons()) new Image().src = url(l.picture);
   }, []);
   useSay();
-  const [page, setPage] = useState<Page>('home');
+  const { room: inside, match, link, trouble } = useRoom();
+  // Somebody who followed a friend's link goes straight in.
+  const [page, setPage] = useState<Page>(() => (invited && link === 'off' ? 'online' : 'home'));
+  useEffect(() => room.follow(), []);
+  const waits = !!inside && !match;
   useEffect(() => {
-    const back = () => (page === 'home' ? tellShell({ leave: true }) : setPage('home'));
+    const back = () => (waits ? room.leave() : page === 'home' ? tellShell({ leave: true }) : setPage('home'));
     window.addEventListener('dd-back', back);
     return () => window.removeEventListener('dd-back', back);
-  }, [page]);
+  }, [page, waits]);
   const settings = useSettings();
   const soundOn = useSoundEnabled();
   const turn = useGame((s) => s.gs.currentTurn);
@@ -367,9 +375,18 @@ export function Menu({ running, onContinue, onNew }: MenuProps) {
   const questId = useGame((s) => s.gs.quest);
   const { stars, fresh, counts } = useProgress();
   const [kept] = useState(savedMatch);
+  // Looked up again whenever this device has entered or left one.
+  const seat = useMemo(keptRoom, [link, inside]);
+  // A room this device was in a while ago, until it turns out to be closed.
+  const returns = !match && !trouble && seat;
   const current = running ? { turn, level, quest: questId } : kept ? { turn: kept.gs.currentTurn, level: kept.level, quest: kept.gs.quest } : null;
-  const home = () => setPage('home');
+  const home = () => {
+    room.hush();
+    setPage('home');
+  };
 
+  if (waits) return <RoomPage />;
+  if (page === 'online' && !match) return <OnlinePage onBack={home} />;
   if (page === 'how') return <Lessons onDone={home} />;
   if (page === 'setup') return <Setup onPlay={onNew} onBack={home} replaces={!!current} />;
   if (page === 'quests') return <Quests onPlay={onNew} onBack={home} />;
@@ -401,9 +418,18 @@ export function Menu({ running, onContinue, onNew }: MenuProps) {
 
         {page === 'home' && (
           <nav className="hx-items">
-            {current && item(say('Continue', 'Devam Et'), `${say('Turn', 'Tur')} ${current.turn} · ${quest ? say(...quest.name) : levelName(current.level)}`, onContinue, true)}
-            {item(say('New Match', 'Yeni Savaş'), say('Land, kingdom, players, barbarians', 'Harita, krallık, oyuncu, barbarlar'), () => setPage('setup'), !current)}
-            {item(say('Campaign', 'Sefer'), say(`12 battles · ${total}/36 stars`, `12 savaş · ${total}/36 yıldız`), () => setPage('quests'))}
+            {match > 0 && (
+              <>
+                {item(say('Continue', 'Devam Et'), say(`With friends · Turn ${turn}`, `Arkadaşlarla · Tur ${turn}`), onContinue, true)}
+                {item(say('Leave the Room', 'Odadan Ayrıl'), say('The computer plays on for you', 'Yerine bilgisayar oynar'), room.leave)}
+              </>
+            )}
+            {!match && trouble && <p className="hx-hint">{troubleText(trouble)}</p>}
+            {!match && current && item(say('Continue', 'Devam Et'), `${say('Turn', 'Tur')} ${current.turn} · ${quest ? say(...quest.name) : levelName(current.level)}`, onContinue, !returns)}
+            {!match && item(say('New Match', 'Yeni Savaş'), say('Land, kingdom, players, barbarians', 'Harita, krallık, oyuncu, barbarlar'), () => setPage('setup'), !current && !returns)}
+            {returns && item(say('Back to the Room', 'Odaya Dön'), say(`With friends · code ${seat.code}`, `Arkadaşlarla · kod ${seat.code}`), room.resume, true)}
+            {!match && !returns && item(say('With Friends', 'Arkadaşlarla'), say('Over the internet, everybody on their own device', 'İnternetten, herkes kendi cihazında'), () => setPage('online'))}
+            {!match && item(say('Campaign', 'Sefer'), say(`12 battles · ${total}/36 stars`, `12 savaş · ${total}/36 yıldız`), () => setPage('quests'))}
             <div className="hx-small">
               <button className="hx-plain" onClick={pressed(() => setPage('deeds'))}>
                 {say('Deeds', 'Başarılar')}

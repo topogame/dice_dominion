@@ -226,7 +226,7 @@ export function choosePlacement(grid: GridCell[][], gs: GameState, id: string, l
     if (way < Infinity) score -= way * mind.march;
     if (way === 1) score += mind.siege;
     if (grid[y][x].type === 'chest') score += 5;
-    if (prizes.length) score -= Math.min(...prizes.map((c) => Math.hypot(c.x - x, c.y - y))) * mind.greed;
+    if (prizes.length) score -= Math.min(...prizes.map((c) => straight(c.x - x, c.y - y))) * mind.greed;
     // With an enemy at most three tiles from the walls, close the ring.
     if (threat <= 5 && home[y][x] === 1) score += mind.guard;
     // Whoever stands there when the land strikes is gone.
@@ -242,6 +242,9 @@ export function choosePlacement(grid: GridCell[][], gs: GameState, id: string, l
   }
   return best;
 }
+
+/** Not Math.hypot, whose last digit differs from browser to browser: in a match over the internet every device must think alike. */
+const straight = (x: number, y: number) => Math.sqrt(x * x + y * y);
 
 /** What a special squad would be good for on a tile, in squads. */
 function useOf(grid: GridCell[][], kind: UnitKind, x: number, y: number, id: string, gate: boolean): number {

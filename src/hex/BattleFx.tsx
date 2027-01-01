@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { sound } from '../audio/sound';
-import { fx, isPerson, useGame, type FxEvent } from '../state/game';
+import { fx, isMine, useGame, type FxEvent } from '../state/game';
 import { cellToWorld } from '../theme';
 import {
   FIRE, FLIGHT, LITE, PILLAR, RING, SCORCH, SHIELD, SMOKE, SPARK, STAR, battle, blast, bolt, chip, chips, dropBolts, dust, embers, flash, flyBolts, glyph, glyphs, impact, light, puff, puffs, uBattle, type Vec,
@@ -491,7 +491,7 @@ export function BattleFx() {
   const look = useMemo(() => ({ puff: puffMaterial(), chip: chipMaterial(), glyph: glyphMaterial() }), []);
   const grid = useGame((s) => s.grid);
 
-  const won = useGame((s) => (s.phase === 'over' && s.winner && isPerson(s.gs, s.winner) ? s.winner : null));
+  const won = useGame((s) => (s.phase === 'over' && s.winner && isMine(s.gs, s.winner) ? s.winner : null));
 
   useEffect(() => fx.on(onEvent), []);
   // Another match has begun.

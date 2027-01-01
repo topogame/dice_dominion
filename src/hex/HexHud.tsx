@@ -5,7 +5,8 @@ import { COST, DOMINION, GUARD_POWER, HEX_COLS, HEX_ROWS, KINDS, SIEGE_POWER, TU
 import { QUESTS, questOf } from '../core/Campaign';
 import { MAP } from '../core/maps';
 import { choose, say, useSay, useSettings } from '../settings';
-import { currentPlayer, isPerson, nameOf, shortOf, useGame, viewerOf, type CombatView, type Phase, type TurnOption } from '../state/game';
+import { room, useRoom } from '../net/room';
+import { currentPlayer, isMine, isPerson, nameOf, shortOf, useGame, viewerOf, type CombatView, type Phase, type TurnOption } from '../state/game';
 import { useProgress } from '../state/progress';
 import { HEX_ROW, HEX_W, KINGDOMS, cellToWorld } from '../theme';
 import { COARSE_POINTER } from '../scene/view';
@@ -199,15 +200,48 @@ function Lord({ player, active }: { player: PlayerState; active: boolean }) {
 
 function Rival({ player, active }: { player: PlayerState; active: boolean }) {
   const gift = giftOf(player.color as KingdomColor);
+  // Over the internet: whether a friend plays here, and whether their device can be reached.
+  const seat = useRoom((s) => (s.match ? s.room?.seats[player.id] : undefined));
+  const who = seat === 'here' ? say('a friend', 'arkadaşın') : seat === 'away' ? say('connection lost', 'bağlantısı koptu') : seat === 'left' ? say('left, the computer plays', 'ayrıldı, bilgisayar oynuyor') : '';
   return (
-    <div title={`${nameOf(player.color)}: ${gift.title}`} className={`hx-rival${active ? ' is-active' : ''}${player.isAlive ? '' : ' is-out'}`} style={kingdom(player.color)}>
+    <div title={`${nameOf(player.color)}${who && ` (${who})`}: ${gift.title}`} className={`hx-rival${active ? ' is-active' : ''}${player.isAlive ? '' : ' is-out'}${seat ? ` is-${seat}` : ''}`} style={kingdom(player.color)}>
       <span className="hx-face">
         <img src={KINGDOM_ART[player.color].avatar} alt="" draggable={false} />
         <b>{player.isAlive ? player.unitCount : '×'}</b>
+        {(seat === 'here' || seat === 'away') && (
+          <i className="hx-person">
+            <Icon>{seat === 'here' ? <path d="M12 3.5 A4.3 4.3 0 1 1 11.9 3.5 Z M3.8 21 C3.8 11.6 20.2 11.6 20.2 21 Z" fill="currentColor" /> : <path d="M12 4 V14 M12 18.5 V19" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />}</Icon>
+          </i>
+        )}
       </span>
       <span className="hx-rival-name">{shortOf(player.color)}</span>
       <Hearts player={player} />
     </div>
+  );
+}
+
+/** The turn, or, when somebody takes long over a decision others wait for, the seconds they have left. */
+function TurnPlate() {
+  const turn = useGame((s) => (s.version, s.gs.currentTurn));
+  const limit = useRoom((s) => s.limit);
+  const [, look] = useState(0);
+  useEffect(() => {
+    if (!limit) return;
+    const t = setInterval(() => look((n) => n + 1), 250);
+    return () => clearInterval(t);
+  }, [limit]);
+  const left = limit ? Math.max(0, Math.ceil((limit.until - Date.now()) / 1000)) : 99;
+  if (left <= 20)
+    return (
+      <span className="hx-turn is-late" role="timer">
+        <b>{left}</b> {say('sec', 'sn')}
+      </span>
+    );
+  return (
+    <span className="hx-turn">
+      <span>{say('Turn', 'Tur')} </span>
+      <b>{Math.min(turn, TURN_LIMIT)}</b>/{TURN_LIMIT}
+    </span>
   );
 }
 
@@ -533,9 +567,14 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
   const current = currentPlayer(gs);
   const players = Object.values(gs.players);
   const me = viewerOf(gs);
-  const yours = isPerson(gs, current.id);
+  const yours = isMine(gs, current.id);
+  // A match over the internet: another person decides, on another device.
+  const match = useRoom((s) => s.match);
+  const cutOff = useRoom((s) => s.match > 0 && s.link !== 'open');
+  const reach = useRoom((s) => s.room?.seats[current.id]);
+  const friend = match > 0 && !yours && !gs.raid?.acting && isPerson(gs, current.id) && !gs.auto;
   const quest = questOf(gs.quest);
-  const shared = (gs.people?.length ?? 1) > 1;
+  const shared = (gs.people?.length ?? 1) > 1 && !gs.mine;
   const champion = winner ? gs.players[winner] : null;
   // On a full board there is nowhere to put new squads.
   const roomLeft = phase !== 'choosing' || hexPlacements(grid, me.id).size > 0;
@@ -555,11 +594,13 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
             ? { label: say('Stop', 'Akını Bitir'), run: stopAttack }
             : { label: say('Back', 'Vazgeç'), run: cancelAttack }
           : phase === 'over'
-            ? { label: say('New Match', 'Yeni Maç'), run: () => restart() }
+            ? match
+              ? { label: say('To the Room', 'Odaya Dön'), run: room.lobby }
+              : { label: say('New Match', 'Yeni Maç'), run: () => restart() }
             : {
-                label: phase === 'placing' ? points(placementsLeft) : phase === 'combat' && yours ? say('Attack', 'Savaş') : yours ? say('Roll', 'Zar At') : hurried ? say('Wait', 'Bekle') : say('Hurry', 'Hızlandır'),
-                run: !yours && !combat && !hurried ? hurry : undefined,
-                icon: phase === 'combat' && yours ? <Swords /> : !yours && !combat && !hurried ? <Forward /> : undefined,
+                label: phase === 'placing' ? points(placementsLeft) : phase === 'combat' && yours ? say('Attack', 'Savaş') : yours ? (gs.auto ? say('Wait', 'Bekle') : say('Roll', 'Zar At')) : hurried || friend ? say('Wait', 'Bekle') : say('Hurry', 'Hızlandır'),
+                run: !yours && !combat && !hurried && !friend ? hurry : undefined,
+                icon: phase === 'combat' && yours ? <Swords /> : !yours && !combat && !hurried && !friend ? <Forward /> : undefined,
               };
 
   /** The bar's figures make way for what there is to choose: the kinds of squad, or what to do beside an enemy. Nothing to press lies over the board. */
@@ -578,18 +619,29 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
             ))}
         </div>
         <Say>
-          {phase === 'choosing' && yours && (
+          {cutOff && phase !== 'over' && (
+            <div className="hx-note hx-panel is-war">
+              <b>{say('Connection lost', 'Bağlantı koptu')}</b>
+              <span>{say('Trying again…', 'Yeniden bağlanılıyor…')}</span>
+            </div>
+          )}
+          {!cutOff && yours && gs.auto && phase !== 'over' && !combat && (
+            <div className="hx-note hx-panel is-quiet">
+              <b>{say('Your time is up, the computer plays this turn', 'Süren doldu, bu turu bilgisayar oynuyor')}</b>
+            </div>
+          )}
+          {!cutOff && phase === 'choosing' && yours && (
             <div className="hx-note hx-panel">
               <b>{say('Your move', 'Hamleni seç')}</b>
             </div>
           )}
-          {phase === 'attacking' && (
+          {!cutOff && phase === 'attacking' && (
             <div className="hx-note hx-panel is-war">
               <b>{selected ? say('Pick a target', 'Hedefini seç') : say('Pick a squad', 'Birliğini seç')}</b>
               <span>{turnOption === 'C' ? say('The charge lasts while you win', 'Akın kazandıkça sürer') : say('One attack', 'Bir saldırı hakkın var')}</span>
             </div>
           )}
-          {phase === 'placing' && (
+          {!cutOff && phase === 'placing' && (
             <div className="hx-note hx-panel">
               <b>
                 <i className="hx-rolled">{rolled}</i>
@@ -607,19 +659,22 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
               </span>
             </div>
           )}
-          {!yours && !combat && phase !== 'over' && (
+          {!cutOff && !yours && !combat && phase !== 'over' && (
             <div className="hx-note hx-panel is-quiet">
-              <b>{say(`${shortOf(current.color)} is playing`, `${shortOf(current.color)} oynuyor`)}</b>
+              <b>
+                {friend && reach === 'away'
+                  ? say(`${shortOf(current.color)} lost the connection`, `${shortOf(current.color)}: bağlantısı koptu`)
+                  : friend
+                    ? say(`${shortOf(current.color)} is thinking`, `${shortOf(current.color)} düşünüyor`)
+                    : say(`${shortOf(current.color)} is playing`, `${shortOf(current.color)} oynuyor`)}
+              </b>
             </div>
           )}
         </Say>
         <div className="hx-tools">
           <WholeMap />
           <Omens />
-          <span className="hx-turn">
-            <span>{say('Turn', 'Tur')} </span>
-            <b>{Math.min(gs.currentTurn, TURN_LIMIT)}</b>/{TURN_LIMIT}
-          </span>
+          <TurnPlate />
           <SoundToggle />
           <FullscreenToggle />
           <button className="hx-icon" onClick={pressed(onMenu)} aria-label={say('Menu', 'Menü')} title={say('Menu', 'Menü')}>
@@ -696,10 +751,10 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
       </div>
 
       {phase === 'over' && champion && (
-        <div className={`hx-end${isPerson(gs, champion.id) ? ' is-won' : ''}`} style={kingdom(champion.color)}>
+        <div className={`hx-end${isMine(gs, champion.id) ? ' is-won' : ''}`} style={kingdom(champion.color)}>
           <div className="hx-end-card hx-panel">
             <img src={KINGDOM_ART[champion.color].shield} alt="" draggable={false} />
-            <small>{shared && isPerson(gs, champion.id) ? say('Victory', 'Zafer') : isPerson(gs, champion.id) ? say('Victory is yours', 'Zafer senin') : say('You have lost', 'Yenildin')}</small>
+            <small>{shared && isPerson(gs, champion.id) ? say('Victory', 'Zafer') : isMine(gs, champion.id) ? say('Victory is yours', 'Zafer senin') : say('You have lost', 'Yenildin')}</small>
             <b>{nameOf(champion.color)}</b>
             <span>{verdict(gs.currentTurn, how, champion)}</span>
             <div className="hx-ranks">
@@ -707,7 +762,7 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
                 .filter((p) => p.castleMaxHP > 0)
                 .sort((a, b) => hexShare(b) - hexShare(a))
                 .map((p) => (
-                  <span key={p.id} className={isPerson(gs, p.id) ? 'is-me' : ''}>
+                  <span key={p.id} className={isMine(gs, p.id) ? 'is-me' : ''}>
                     <img src={KINGDOM_ART[p.color].avatar} alt="" draggable={false} />
                     {shortOf(p.color)} <em>{p.isAlive ? percent(hexShare(p)) : '×'}</em>
                   </span>
@@ -718,7 +773,11 @@ export function HexHud({ onMenu, onNext }: { onMenu: () => void; onNext: () => v
               <button className="hx-plain" onClick={pressed(onMenu)}>
                 {say('Menu', 'Menü')}
               </button>
-              {quest && isPerson(gs, champion.id) && !quest.id.includes('-') && Number(quest.id) < QUESTS.length ? (
+              {match ? (
+                <button className="hx-gold" onClick={pressed(room.lobby)}>
+                  <span>{say('To the Room', 'Odaya Dön')}</span>
+                </button>
+              ) : quest && isPerson(gs, champion.id) && !quest.id.includes('-') && Number(quest.id) < QUESTS.length ? (
                 <button className="hx-gold" onClick={pressed(onNext)}>
                   <span>{say('Next Battle', 'Sıradaki Savaş')}</span>
                 </button>

@@ -109,6 +109,10 @@ export interface GameState {
   // ── Hex map only ──
   /** The seats played by people; everybody else is the computer's. */
   people?: string[];
+  /** In a match over the internet: which of those people plays on this device. */
+  mine?: string;
+  /** The computer finishes this turn for a person who is away or too slow. */
+  auto?: boolean;
   /** Where the dice come from: a seed that moves on with every throw, so a match can be played again exactly. */
   seed?: number;
   /** The barbarians, when the match has them. */

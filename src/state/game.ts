@@ -88,7 +88,10 @@ export type FxEvent =
 
 const fxListeners = new Set<(e: FxEvent) => void>();
 export const fx = {
+  /** True while a match is caught up with: what happened long ago is neither seen nor heard. */
+  hush: false,
   emit(e: FxEvent) {
+    if (fx.hush) return;
     fxListeners.forEach((l) => l(e));
   },
   on(l: (e: FxEvent) => void) {
@@ -133,6 +136,36 @@ export interface CombatView {
   outcome: string;
 }
 
+// ── A match played on several devices ──────────────────────────────────
+/** What a person can decide. `go`, the beginning, and `auto`, the computer finishing somebody's turn, come from the server alone. */
+export type Move =
+  | ['roll']
+  | ['again']
+  | ['choose', TurnOption]
+  | ['back']
+  | ['stop']
+  | ['put', number, number, UnitKind]
+  | ['hit', number, number, number, number]
+  | ['go']
+  | ['auto'];
+/** A move in its place in the order, with whose it is and the server's share in the dice thrown after it. */
+export interface Entry {
+  s: string;
+  m: Move;
+  r: number;
+}
+/**
+ * The way to the other devices. Every device plays the whole match itself;
+ * what a person decides goes out through here and is done once it has come
+ * back, everywhere in the same order.
+ */
+export interface Wire {
+  send: (move: Move) => void;
+  /** Moves of others that have arrived and not been reached here yet. */
+  behind: () => number;
+}
+let wire: Wire | null = null;
+
 interface GameStore {
   grid: GridCell[][];
   gs: GameState;
@@ -141,6 +174,8 @@ interface GameStore {
   /** Bumped after every mutation of grid / gs so React re-reads them. */
   version: number;
   phase: Phase;
+  /** The decision of a person the match waits for, on whichever device; `phase` shows it only to the one who has to make it. */
+  asked: Phase | 'begin' | null;
   dice: Record<DieId, DieState>;
   /** Colour of the kingdom whose turn it is. */
   turnColor: string;
@@ -191,6 +226,12 @@ interface GameStore {
   restart: (setup?: Partial<MatchSetup>) => void;
   /** Picks up the match kept on the device, at the start of the player's turn. */
   load: () => boolean;
+  /** Sets up a match shared with other devices. It begins with the server's `go`. */
+  share: (setup: MatchSetup, mine: string, through: Wire) => void;
+  /** The next move in the order is made. Whoever it is not their turn to, or whatever cannot be done, is passed over, on every device alike. */
+  take: (entry: Entry) => void;
+  /** Leaves a shared match where it stands. */
+  unshare: () => void;
 }
 
 /** The hex map speaks the chosen language; the earlier square board keeps its English. */
@@ -241,8 +282,11 @@ export interface MatchSetup {
   quest?: string | null;
 }
 export const isPerson = (gs: GameState, id: string) => (gs.people ?? [HUMAN_ID]).includes(id);
+/** Whether whoever sits at this device plays this kingdom. */
+export const isMine = (gs: GameState, id: string) => (gs.mine ? id === gs.mine : isPerson(gs, id));
 /** Whose side the screen is on: whoever plays now, or played last, of the people at this device. */
 export function viewerOf(gs: GameState) {
+  if (gs.mine) return gs.players[gs.mine];
   const people = gs.people ?? [HUMAN_ID];
   if (people.length > 1) {
     const n = gs.turnOrder.length;
@@ -261,7 +305,7 @@ const cellOf = (key: string): Cell => {
 };
 
 /** Waits are shorter when the player likes a brisk game. */
-const pace = () => (!HEX ? 1 : useGame.getState().hurried ? 0.28 : useSettings.getState().fast ? 0.55 : 1);
+const pace = () => (!HEX ? 1 : useGame.getState().hurried ? 0.28 : useSettings.getState().fast || wire?.behind() ? 0.55 : 1);
 const later = (ms: number, fn: () => void) => clock.after(ms * pace(), fn);
 
 // ── The match in progress, kept on the device ──────────────────────────
@@ -285,7 +329,7 @@ export function savedMatch(): Saved | null {
   }
 }
 function keepMatch(s: Saved | null) {
-  if (!HEX || SKIRMISH) return;
+  if (!HEX || SKIRMISH || wire) return;
   try {
     if (s) localStorage.setItem(SAVE_KEY, JSON.stringify(s));
     // Not removed: the phone's shell would put an older copy back in its place.
@@ -382,14 +426,28 @@ function initialDice(): Record<DieId, DieState> {
 }
 
 const NO_CELLS: Set<string> = new Set();
+/** The phases in which the match waits for a person. */
+const ASKING: Phase[] = ['ready', 'choosing', 'attacking', 'placing'];
+/** The dice go on from here in a way nobody could have known before the move was made. */
+const stir = (gs: GameState, r: number) => {
+  const t = Math.imul((gs.seed ?? 1) ^ (r >>> 0), 0x85ebca6b);
+  gs.seed = (t ^ (t >>> 15)) >>> 0;
+};
 
 export const useGame = create<GameStore>((set, get) => {
   const currentId = () => currentPlayer(get().gs).id;
   const colorOf = (id: string) => KINGDOMS[get().gs.players[id].color].color;
-  const isHuman = () => isPerson(get().gs, currentId());
+  /** Whether a person decides now, here or on another device. */
+  const isHuman = () => !get().gs.auto && isPerson(get().gs, currentId());
+  const mine = () => isMine(get().gs, currentId());
+  /** The next phase. What a person elsewhere has to decide looks here like any rival's turn. */
+  const turnTo = (phase: Phase, rest: Partial<GameStore> = {}) => {
+    const asking = ASKING.includes(phase);
+    set({ ...rest, asked: asking ? phase : null, phase: asking && !mine() ? 'waiting' : phase });
+  };
   const rng = () => draw(get().gs);
   /** How whoever plays now thinks, if it is the computer. */
-  const temper = (): Temper => (get().gs.raid?.acting ? 'raid' : get().level);
+  const temper = (): Temper => (get().gs.raid?.acting ? 'raid' : get().gs.auto ? 'normal' : get().level);
 
   const showBanner = (text: string, color: string, sub?: string) => {
     const id = ++bannerId;
@@ -424,11 +482,11 @@ export const useGame = create<GameStore>((set, get) => {
   // ── Turn flow ────────────────────────────────────────────────────────
   /** Ends the match. The largest-realm and last-castle wins look the same from here on. */
   const finish = (winner: string, how: Victory | 'fallen') => {
-    set({ phase: 'over', winner, how, version: get().version + 1, banner: null });
+    turnTo('over', { winner, how, version: get().version + 1, banner: null });
     clearAttackUi();
     keepMatch(null);
     if (HEX && !SKIRMISH) countEnd(get().gs, winner, get().level);
-    fx.emit({ type: 'cue', name: isPerson(get().gs, winner) ? 'victory' : 'defeat' });
+    fx.emit({ type: 'cue', name: isMine(get().gs, winner) ? 'victory' : 'defeat' });
   };
 
   const beginTurn = () => {
@@ -445,12 +503,11 @@ export const useGame = create<GameStore>((set, get) => {
   const openTurn = () => {
     const id = currentId();
     const player = get().gs.players[id];
-    get().gs.struck = get().gs.rerolled = false;
+    get().gs.struck = get().gs.rerolled = get().gs.auto = false;
     get().gs.reach = null;
     const human = isHuman();
     const canAttack = findAttackers(id).size > 0;
-    set({
-      phase: human ? (canAttack ? 'choosing' : 'ready') : 'waiting',
+    turnTo(human ? (canAttack ? 'choosing' : 'ready') : 'waiting', {
       turnColor: colorOf(id),
       valid: NO_CELLS,
       placementsLeft: 0,
@@ -463,15 +520,15 @@ export const useGame = create<GameStore>((set, get) => {
     });
     clearAttackUi();
     setDie('main', { visible: false, color: colorOf(id) });
-    if (human) {
+    if (human && mine()) {
       newTurn();
       set({ hurried: false });
       const { grid, gs, terrain, level } = get();
       const { grid: _shared, ...rest } = gs;
       keepMatch({ v: 4, map: MAP.id, grid, gs: rest, terrain, level });
     }
-    showBanner(nameOf(player.color), colorOf(id), human ? (get().gs.people!.length > 1 ? say('Take the device', 'Cihazı sen al') : say('Your turn', 'Sıra sende')) : undefined);
-    fx.emit({ type: 'cue', name: human ? 'yourTurn' : 'turn' });
+    showBanner(nameOf(player.color), colorOf(id), human && mine() ? (get().gs.people!.length > 1 && !get().gs.mine ? say('Take the device', 'Cihazı sen al') : say('Your turn', 'Sıra sende')) : undefined);
+    fx.emit({ type: 'cue', name: human && mine() ? 'yourTurn' : 'turn' });
     if (!human) later(950, aiChoose);
   };
 
@@ -482,25 +539,25 @@ export const useGame = create<GameStore>((set, get) => {
     decrementBonuses(mover);
     if (gs.raid?.acting) {
       gs.raid.acting = false;
-      set({ version: get().version + 1, phase: 'waiting', valid: NO_CELLS });
+      turnTo('waiting', { version: get().version + 1, valid: NO_CELLS });
       clearAttackUi();
       later(450, landMoves);
       return;
     }
     // One more turn like this and the match is theirs: everybody hears of it.
     if (HEX && hexShare(mover) >= DOMINION) {
-      const mine = isPerson(gs, mover.id);
+      const own = isMine(gs, mover.id);
       showBanner(
-        mine ? say('The land is yours', 'Topraklar senin') : say(`${nameOf(mover.color)} rules the land`, `${nameOf(mover.color)} üstün`),
+        own ? say('The land is yours', 'Topraklar senin') : say(`${nameOf(mover.color)} rules the land`, `${nameOf(mover.color)} üstün`),
         colorOf(mover.id),
-        mine ? say('Hold it for one turn and you win', 'Bir tur koru, kazan') : say('Take some back before its next turn', 'Sırası gelmeden toprağını geri al'),
+        own ? say('Hold it for one turn and you win', 'Bir tur koru, kazan') : say('Take some back before its next turn', 'Sırası gelmeden toprağını geri al'),
       );
     }
     const next = advanceToNextPlayer(gs.currentPlayerIndex, gs.turnOrder.length, gs.currentTurn);
     const round = HEX && next.newTurn > gs.currentTurn && next.newTurn <= TURN_LIMIT;
     gs.currentPlayerIndex = next.nextPlayerIndex;
     gs.currentTurn = next.newTurn;
-    set({ version: get().version + 1, phase: 'waiting', valid: NO_CELLS });
+    turnTo('waiting', { version: get().version + 1, valid: NO_CELLS });
     clearAttackUi();
     later(HEX && hexShare(mover) >= DOMINION ? 1900 : 450, round ? raidersMove : beginTurn);
   };
@@ -576,14 +633,15 @@ export const useGame = create<GameStore>((set, get) => {
   // ── Placement ────────────────────────────────────────────────────────
   const refreshValid = () => {
     const valid = placementsFor(get().grid, currentId(), get().gs.reach);
-    set({ valid, tappable: valid });
+    const shown = mine() ? valid : NO_CELLS;
+    set({ valid: shown, tappable: shown });
     return valid;
   };
 
   const startRoll = () => {
     const id = currentId();
     const value = throwDie(get().gs);
-    set({ phase: 'rolling' });
+    turnTo('rolling');
     clearAttackUi();
     fx.emit({ type: 'cue', name: 'rattle' });
     setDie('main', { value, rollId: get().dice.main.rollId + 1, visible: true, color: colorOf(id), duration: (DICE_TUMBLE_MS * pace()) / 1000 });
@@ -606,9 +664,9 @@ export const useGame = create<GameStore>((set, get) => {
       }
       set({ placementsLeft: points, placementsTotal: points });
       if (isHuman()) {
-        set({ phase: 'placing' });
+        turnTo('placing');
       } else {
-        set({ phase: 'waiting', valid: NO_CELLS, tappable: NO_CELLS });
+        turnTo('waiting', { valid: NO_CELLS, tappable: NO_CELLS });
         later(250, aiPlace);
       }
     });
@@ -640,12 +698,15 @@ export const useGame = create<GameStore>((set, get) => {
       else endTurn();
       return;
     }
+    if (!mine()) {
+      turnTo('attacking');
+      return;
+    }
     const keys = new Set(attackers.keys());
     // With a single candidate, select it straight away to save a tap.
     const only = keys.size === 1 ? [...keys][0] : null;
     const targets = only ? attackers.get(only)! : NO_CELLS;
-    set({
-      phase: 'attacking',
+    turnTo('attacking', {
       attackers: keys,
       selected: only,
       targets,
@@ -684,8 +745,7 @@ export const useGame = create<GameStore>((set, get) => {
 
     // Rivals settle things among themselves quickly, without dice or a report.
     const brief = HEX && !isPerson(gs, attackerId) && !isPerson(gs, defenderId);
-    set({
-      phase: 'combat',
+    turnTo('combat', {
       committed: true,
       combat: brief ? null : {
         attacker: { name: attacker.displayName, color: atkColor, roll: result.attackerRoll, bonus: result.attackBonus },
@@ -838,7 +898,7 @@ export const useGame = create<GameStore>((set, get) => {
         finish(currentId(), 'fallen');
         return;
       }
-      if (!HEX) showBanner(say('Your kingdom has fallen', 'Krallığın düştü'), colorOf(HUMAN_ID), say('The war goes on without you', 'Savaş sensiz sürüyor'));
+      if (!HEX || eliminated === gs.mine) showBanner(say('Your kingdom has fallen', 'Krallığın düştü'), colorOf(eliminated), say('The war goes on without you', 'Savaş sensiz sürüyor'));
     }
 
     const id = currentId();
@@ -850,18 +910,86 @@ export const useGame = create<GameStore>((set, get) => {
       findAttackers(id).size > 0,
     );
     if (next === 'placing') {
-      set({ phase: 'waiting' });
+      turnTo('waiting');
       later(350, startRoll);
     } else if (next === 'attacking') {
-      if (isPerson(gs, id)) enterAttackPhase();
+      if (isHuman()) enterAttackPhase();
       else {
-        set({ phase: 'waiting' });
+        turnTo('waiting');
         later(HEX ? 120 : 500, aiAttack);
       }
     } else {
-      set({ phase: 'waiting' });
+      turnTo('waiting');
       later(300, endTurn);
     }
+  };
+
+  // ── What people decide ───────────────────────────────────────────────
+  /** Done at once, or, in a match shared with others, when it comes back in its place in the order. */
+  const decide = (move: Move) => (wire ? wire.send(move) : carryOut(move));
+
+  /** Nothing is taken on trust here: the move may come from another device. */
+  const carryOut = (move: Move) => {
+    const { asked, committed, gs, grid, placementsLeft, placementsTotal } = get();
+    switch (move[0]) {
+      case 'roll':
+        if (asked === 'ready') startRoll();
+        return;
+      case 'choose': {
+        const option = move[1];
+        if (asked !== 'choosing' || !['A', 'B', 'C'].includes(option)) return;
+        if (option === 'A') {
+          set({ turnOption: 'A' });
+          startRoll();
+          return;
+        }
+        set({ turnOption: option, attacksLeft: strikesFor(option) });
+        enterAttackPhase();
+        return;
+      }
+      case 'back':
+        if (asked !== 'attacking' || committed) return;
+        clearAttackUi();
+        turnTo('choosing', { turnOption: null, attacksLeft: 0 });
+        return;
+      case 'stop':
+        if (asked === 'attacking' && committed) endTurn();
+        return;
+      case 'hit': {
+        if (asked !== 'attacking') return;
+        const [, fx, fy, tx, ty] = move;
+        if (findAttackers(currentId()).get(`${fx},${fy}`)?.has(`${tx},${ty}`)) startCombat({ x: fx, y: fy }, { x: tx, y: ty });
+        return;
+      }
+      case 'again':
+        if (asked !== 'placing' || placementsLeft < placementsTotal || gs.rerolled || currentPlayer(gs).color !== 'yellow') return;
+        gs.rerolled = true;
+        set({ valid: NO_CELLS });
+        startRoll();
+        return;
+      case 'put': {
+        const [, x, y, kind] = move;
+        if (asked !== 'placing' || !(COST[kind] <= placementsLeft) || !placementsFor(grid, currentId(), gs.reach).has(`${x},${y}`)) return;
+        doPlace(x, y, kind);
+        if (get().placementsLeft <= 0) {
+          turnTo('waiting', { valid: NO_CELLS, tappable: NO_CELLS });
+          later(650, endTurn);
+        } else if (refreshValid().size === 0) {
+          turnTo('waiting');
+          later(650, endTurn);
+        }
+      }
+    }
+  };
+
+  /** The computer takes over from where the turn stands, and gives it back with the next one. */
+  const takeOver = () => {
+    const { asked, committed, gs } = get();
+    gs.auto = true;
+    clearAttackUi();
+    if (asked === 'attacking' && !committed) set({ turnOption: null, attacksLeft: 0 });
+    turnTo('waiting', { valid: NO_CELLS });
+    later(400, asked === 'placing' ? aiPlace : asked === 'attacking' && committed ? aiAttack : aiChoose);
   };
 
   // ── Computer kingdoms ────────────────────────────────────────────────
@@ -996,6 +1124,7 @@ export const useGame = create<GameStore>((set, get) => {
 
   const freshTurnState = {
     phase: 'waiting' as Phase,
+    asked: null,
     turnColor: KINGDOMS.blue.color,
     placementsLeft: 0,
     placementsTotal: 0,
@@ -1023,32 +1152,19 @@ export const useGame = create<GameStore>((set, get) => {
     ...freshTurnState,
 
     roll: () => {
-      if (get().phase !== 'ready' || !isHuman()) return;
-      startRoll();
+      if (get().phase === 'ready') decide(['roll']);
     },
 
     chooseOption: (option) => {
-      if (get().phase !== 'choosing' || !isHuman()) return;
-      if (option === 'A') {
-        set({ turnOption: 'A' });
-        startRoll();
-        return;
-      }
-      set({ turnOption: option, attacksLeft: strikesFor(option) });
-      enterAttackPhase();
+      if (get().phase === 'choosing') decide(['choose', option]);
     },
 
     cancelAttack: () => {
-      const s = get();
-      if (s.phase !== 'attacking' || s.committed) return;
-      clearAttackUi();
-      set({ phase: 'choosing', turnOption: null, attacksLeft: 0 });
+      if (get().phase === 'attacking' && !get().committed) decide(['back']);
     },
 
     stopAttack: () => {
-      const s = get();
-      if (s.phase !== 'attacking' || !s.committed || !isHuman()) return;
-      endTurn();
+      if (get().phase === 'attacking' && get().committed) decide(['stop']);
     },
 
     tapCell: (x, y) => {
@@ -1056,23 +1172,14 @@ export const useGame = create<GameStore>((set, get) => {
       const key = `${x},${y}`;
 
       if (s.phase === 'placing') {
-        if (!s.valid.has(key)) return;
-        doPlace(x, y, HEX ? s.kind : 'rider');
-        if (get().placementsLeft <= 0) {
-          set({ phase: 'waiting', valid: NO_CELLS, tappable: NO_CELLS });
-          later(650, endTurn);
-          return;
-        }
-        if (refreshValid().size === 0) {
-          set({ phase: 'waiting' });
-          later(650, endTurn);
-        }
+        if (s.valid.has(key)) decide(['put', x, y, HEX ? s.kind : 'rider']);
         return;
       }
 
       if (s.phase === 'attacking') {
         if (s.selected && s.targets.has(key)) {
-          startCombat(cellOf(s.selected), { x, y });
+          const from = cellOf(s.selected);
+          decide(['hit', from.x, from.y, x, y]);
           return;
         }
         if (s.attackers.has(key)) {
@@ -1091,9 +1198,7 @@ export const useGame = create<GameStore>((set, get) => {
     reroll: () => {
       const s = get();
       if (s.phase !== 'placing' || s.placementsLeft < s.placementsTotal || s.gs.rerolled || currentPlayer(s.gs).color !== 'yellow') return;
-      s.gs.rerolled = true;
-      set({ valid: NO_CELLS });
-      startRoll();
+      decide(['again']);
     },
 
     setHover: (key) => {
@@ -1114,6 +1219,7 @@ export const useGame = create<GameStore>((set, get) => {
     },
 
     restart: (setup) => {
+      wire = null;
       started = true;
       clock.clear();
       // Another match of the same kind, unless told otherwise.
@@ -1128,12 +1234,43 @@ export const useGame = create<GameStore>((set, get) => {
     load: () => {
       const saved = savedMatch();
       if (!saved || saved.map !== MAP.id) return false;
+      wire = null;
       started = true;
       clock.clear();
       const { grid, terrain, level } = saved;
       set({ grid, terrain, level, gs: { ...saved.gs, grid }, version: get().version + 1, dice: freshDice(), ...freshTurnState });
       later(500, beginTurn);
       return true;
+    },
+
+    share: (setup, seat, through) => {
+      wire = through;
+      started = true;
+      clock.clear();
+      const match = buildMatch(setup);
+      match.gs.mine = seat;
+      set({ ...match, version: get().version + 1, dice: freshDice(), ...freshTurnState, asked: 'begin', level: setup.level, hurried: false });
+    },
+
+    take: ({ s: seat, m, r }) => {
+      const { gs, asked } = get();
+      if (asked === 'begin') {
+        if (m[0] !== 'go') return;
+        stir(gs, r);
+        set({ asked: null });
+        later(500, beginTurn);
+        return;
+      }
+      if (!asked || seat !== currentId()) return;
+      stir(gs, r);
+      if (m[0] === 'auto') takeOver();
+      else carryOut(m);
+    },
+
+    unshare: () => {
+      wire = null;
+      clock.clear();
+      set({ ...freshTurnState });
     },
   };
 });

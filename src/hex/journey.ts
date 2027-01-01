@@ -14,6 +14,8 @@ export interface Plan {
   map: MapId;
   /** What to begin on arrival; nothing means the kept match goes on. */
   setup?: MatchSetup;
+  /** The match is one over the internet: back to its room. */
+  online?: boolean;
 }
 
 export const landName = (id: MapId) => ({ vale: say('River Vale', 'Nehir Vadisi'), frost: say('The Frozen River', 'Donmuş Nehir'), ash: say('The Ash Lands', 'Kül Diyarı'), steppe: say('The Golden Steppe', 'Altın Bozkır') })[id];
@@ -27,15 +29,24 @@ export const landNote = (id: MapId) =>
 
 export const setupOf = (q: Quest): MatchSetup => ({ level: q.level, people: [q.you], rivals: q.rivals, raid: q.raid, quest: q.id, seed: q.seed });
 
+/** Left for the page to find when it opens again. */
+export function note(plan: Plan) {
+  for (const shelf of shelves()) {
+    try {
+      shelf.setItem(KEY, JSON.stringify(plan));
+    } catch {
+      // Without storage it opens at the menu.
+    }
+  }
+}
+/** What belongs to this tab alone comes first: two of them may be on their way at once. The phone app keeps only the second. */
+const shelves = () => (typeof sessionStorage === 'undefined' ? [localStorage] : [sessionStorage, localStorage]);
+
 /** True when the page is about to open again in another land. */
 export function travel(plan: Plan): boolean {
   if (plan.map === MAP.id) return false;
   keepMap(plan.map);
-  try {
-    localStorage.setItem(KEY, JSON.stringify(plan));
-  } catch {
-    // Without storage it opens at the menu.
-  }
+  note(plan);
   if ('ReactNativeWebView' in window) tellShell({ reopen: true });
   else {
     const url = new URL(location.href);
@@ -49,9 +60,10 @@ export function travel(plan: Plan): boolean {
 /** What this page was opened for, if it was sent here. Asked once. */
 export const arrival: Plan | null = (() => {
   try {
-    const plan = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Plan | null;
+    const left = shelves().map((shelf) => shelf.getItem(KEY) ?? 'null').find((text) => text !== 'null');
+    const plan = JSON.parse(left ?? 'null') as Plan | null;
     // Not removed: the phone's shell would put an older copy back in its place.
-    if (plan) localStorage.setItem(KEY, 'null');
+    for (const shelf of shelves()) if (plan && shelf.getItem(KEY) === left) shelf.setItem(KEY, 'null');
     return plan && MAPS[plan.map] && plan.map === MAP.id ? plan : null;
   } catch {
     return null;

@@ -201,6 +201,11 @@
   color: var(--paper);
   font-size: 19px;
 }
+.hx-turn.is-late {
+  color: #ffd9c9;
+  border-color: #ff8a62;
+  background: rgb(92 24 12 / 0.9);
+}
 .hx .hx-icon {
   position: relative;
   width: 44px;
@@ -268,6 +273,31 @@
   background: #0b0e14;
   border: 1px solid var(--k);
   text-shadow: none;
+}
+/* Over the internet: who of them is a person, and whether they can be reached. */
+.hx-person {
+  position: absolute;
+  left: -7px;
+  top: -4px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  padding: 3px;
+  color: #0b0e14;
+  border: 1px solid #0b0e14;
+  border-radius: 50%;
+  background: var(--k);
+}
+.hx-person svg {
+  width: 100%;
+}
+.hx-rival.is-away .hx-person {
+  color: #fff;
+  background: #c2401f;
+}
+.hx-rival.is-away .hx-face img {
+  filter: grayscale(0.8) brightness(0.6);
 }
 .hx-rival .hx-hearts {
   gap: 3px;
@@ -944,14 +974,19 @@
   gap: 16px;
   font-size: 19px;
 }
+/* Every choice as wide as the longest of them, which then has room for its words. */
 .hx-row > div {
-  display: flex;
+  display: grid;
+  flex: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   border: 1px solid rgb(216 173 92 / 0.5);
   border-radius: 7px;
   overflow: hidden;
 }
 .hx .hx-row button {
   min-width: 92px;
+  white-space: nowrap;
   height: 46px;
   padding: 0 14px;
   font-size: 17px;
