@@ -1,0 +1,474 @@
+/* The pages of the menu that fill the screen: a new match, the campaign, the deeds. */
+.hx-small {
+  display: flex;
+  gap: 8px;
+}
+.hx .hx-small .hx-plain {
+  flex: 1;
+  height: 46px;
+  padding: 0 4px;
+  font-size: 15.5px;
+  white-space: nowrap;
+}
+.hx-small small {
+  margin-left: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dim);
+}
+.hx-small i {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 5px;
+  font-style: normal;
+  font-size: 13px;
+  line-height: 20px;
+  color: #0b0e14;
+  border-radius: 10px;
+  background: #a7e58f;
+}
+
+/* ── A new match ─ */
+.hx-setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 26px;
+  width: min(1020px, 95vw);
+  padding: 22px 26px;
+}
+.hx-lands {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.hx .hx-land {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  padding: 9px 11px 9px;
+  text-align: left;
+  border: 1.5px solid rgb(216 173 92 / 0.28);
+  border-radius: 7px;
+  background: rgb(8 11 17 / 0.6);
+  transition: border-color 0.15s, background 0.15s;
+}
+.hx .hx-land:hover {
+  border-color: rgb(216 173 92 / 0.7);
+}
+.hx .hx-land.on {
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, rgb(216 173 92 / 0.26), rgb(124 85 33 / 0.2));
+}
+.hx-land svg {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.hx-land b {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.hx-land span {
+  font-size: 14px;
+  color: var(--dim);
+}
+.hx-setup-side {
+  display: grid;
+  align-content: center;
+  gap: 11px;
+}
+.hx-seats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hx .hx-seats button {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  height: 88px;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  filter: saturate(0.5) brightness(0.62);
+  transition: filter 0.2s, border-color 0.15s;
+}
+.hx .hx-seats button.on {
+  border-color: var(--k);
+  background: color-mix(in srgb, var(--k) 18%, transparent);
+  filter: none;
+}
+.hx .hx-seats button.is-taken {
+  filter: none;
+}
+.hx-seats img,
+.hx-sides img {
+  height: 74px;
+  clip-path: polygon(50% 1%, 98% 9%, 97% 46%, 87% 73%, 50% 99%, 13% 73%, 3% 46%, 2% 9%);
+}
+.hx-seats i {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  width: 23px;
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 23px;
+  color: #0b0e14;
+  border-radius: 50%;
+  background: var(--k);
+}
+.hx-gift {
+  min-height: 1.35em;
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.35;
+  color: var(--dim);
+}
+.hx-gift b {
+  color: var(--paper);
+}
+.hx-setup .hx-row,
+.hx-setup .hx-book-buttons {
+  margin: 0;
+}
+.hx .hx-setup .hx-row button {
+  min-width: 0;
+  flex: 1;
+  padding: 0 15px;
+}
+.hx-setup .hx-book-buttons,
+.hx-quest .hx-book-buttons {
+  justify-content: space-between;
+}
+
+/* ── The campaign ─ */
+.hx-quests {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 30px;
+  width: min(1000px, 95vw);
+  padding: 24px 28px;
+}
+.hx .hx-day {
+  display: grid;
+  width: 100%;
+  padding: 9px 16px 10px;
+  text-align: left;
+  border: 1.5px solid rgb(216 173 92 / 0.4);
+  border-radius: 7px;
+  background: linear-gradient(100deg, rgb(150 84 20 / 0.55), rgb(40 26 14 / 0.55));
+}
+.hx-day b {
+  font-size: 19px;
+}
+.hx-day span {
+  font-size: 14.5px;
+  color: #e9cf9c;
+}
+.hx .hx-day.on,
+.hx .hx-steps button.on {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 1px var(--gold-bright), 0 0 16px rgb(255 214 130 / 0.35);
+}
+.hx-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+  margin-top: 11px;
+}
+.hx .hx-steps button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  height: 92px;
+  border: 1.5px solid rgb(216 173 92 / 0.3);
+  border-radius: 7px;
+  background: linear-gradient(180deg, #47552d, #1e2716);
+}
+.hx .hx-steps .is-frost {
+  background: linear-gradient(180deg, #6d8599, #26333f);
+}
+.hx .hx-steps .is-ash {
+  background: linear-gradient(180deg, #7c3a1e, #251813);
+}
+.hx .hx-steps .is-steppe {
+  background: linear-gradient(180deg, #94722f, #33260f);
+}
+.hx-steps b {
+  font-size: 26px;
+  line-height: 1;
+}
+.hx-steps .hx-stars {
+  font-size: 16px;
+}
+.hx .hx-steps button:disabled {
+  filter: grayscale(0.85) brightness(0.48);
+}
+.hx-quest {
+  display: grid;
+  align-content: center;
+}
+.hx-quest > small {
+  font-size: 15px;
+  color: var(--gold);
+}
+.hx-quest h2 {
+  margin: 0 0 4px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.hx-quest p {
+  min-height: 2.8em;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  color: #dccfae;
+}
+.hx-sides {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.hx-sides img {
+  height: 54px;
+}
+.hx-sides i {
+  padding: 0 6px;
+  font-size: 15px;
+  color: var(--dim);
+}
+.hx-quest ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+  color: var(--dim);
+}
+.hx-quest li::before {
+  content: '★';
+  margin-right: 9px;
+  color: #4c4534;
+}
+.hx-quest li.on {
+  color: var(--paper);
+}
+.hx-quest li.on::before {
+  color: #ffd164;
+}
+
+/* ── Deeds ─ */
+.hx-deeds {
+  width: min(1000px, 95vw);
+  padding: 20px 26px 24px;
+}
+.hx-deeds header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.hx-deeds h2 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+.hx-deeds h2 small {
+  margin-left: 8px;
+  font-size: 18px;
+  color: var(--gold);
+}
+.hx-deed-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  max-height: 66vh;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.hx-deed-list > div {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: 64px;
+  padding: 7px 14px 11px;
+  overflow: hidden;
+  color: var(--dim);
+  border: 1px solid rgb(216 173 92 / 0.25);
+  border-radius: 7px;
+  background: rgb(8 11 17 / 0.6);
+}
+.hx-deed-list > div::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--gold);
+  transform: scaleX(var(--n));
+  transform-origin: left;
+}
+.hx-deed-list b {
+  font-size: 17px;
+  line-height: 1.2;
+}
+.hx-deed-list span {
+  font-size: 14px;
+}
+.hx-deed-list i {
+  position: absolute;
+  right: 12px;
+  top: 7px;
+  font-style: normal;
+  font-size: 13.5px;
+}
+.hx-deed-list > div.on {
+  color: #f0dcae;
+  border-color: var(--gold);
+  background: linear-gradient(180deg, rgb(216 173 92 / 0.28), rgb(124 85 33 / 0.22));
+}
+.hx-deed-list > div.on b {
+  color: #fff6dc;
+}
+
+@media (max-height: 520px) {
+  .hx .hx-small .hx-plain {
+    height: 42px;
+    padding: 0 2px;
+    font-size: 13.5px;
+  }
+  .hx-small {
+    gap: 6px;
+  }
+  .hx-setup {
+    gap: 16px;
+    padding: 11px 15px;
+  }
+  .hx-lands {
+    gap: 7px;
+  }
+  .hx .hx-land {
+    padding: 5px 9px 6px;
+  }
+  .hx-land svg {
+    max-height: 84px;
+    margin-bottom: 2px;
+  }
+  .hx-land b {
+    font-size: 14.5px;
+  }
+  .hx-land span {
+    font-size: 11.5px;
+    line-height: 1.2;
+  }
+  .hx-setup-side {
+    gap: 5px;
+  }
+  .hx .hx-seats button {
+    height: 58px;
+  }
+  .hx-seats img {
+    height: 50px;
+  }
+  .hx-seats i {
+    width: 19px;
+    font-size: 12.5px;
+    line-height: 19px;
+  }
+  .hx-gift {
+    font-size: 12.5px;
+  }
+  .hx-setup .hx-row {
+    font-size: 15px;
+  }
+  .hx .hx-setup .hx-row button {
+    height: 42px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .hx-quests {
+    gap: 18px;
+    padding: 12px 16px;
+  }
+  .hx .hx-day {
+    padding: 4px 13px 5px;
+  }
+  .hx-day b {
+    font-size: 15.5px;
+  }
+  .hx-day span {
+    font-size: 12.5px;
+  }
+  .hx-steps {
+    gap: 6px;
+    margin-top: 7px;
+  }
+  .hx .hx-steps button {
+    gap: 1px;
+    height: min(72px, 19vh);
+  }
+  .hx-steps b {
+    font-size: 20px;
+  }
+  .hx-steps .hx-stars {
+    font-size: 13px;
+  }
+  .hx-quest > small {
+    font-size: 12.5px;
+  }
+  .hx-quest h2 {
+    font-size: 21px;
+  }
+  .hx-quest p {
+    font-size: 13.5px;
+  }
+  .hx-sides {
+    gap: 6px;
+    margin: 5px 0;
+  }
+  .hx-sides img {
+    height: 38px;
+  }
+  .hx-sides i {
+    font-size: 13px;
+  }
+  .hx-quest ul {
+    gap: 0;
+    font-size: 13.5px;
+  }
+  .hx-deeds {
+    padding: 9px 15px 13px;
+  }
+  .hx-deeds header {
+    margin-bottom: 7px;
+  }
+  .hx-deeds h2 {
+    font-size: 20px;
+  }
+  .hx-deed-list {
+    gap: 6px;
+    max-height: calc(92vh - 76px);
+  }
+  .hx-deed-list > div {
+    min-height: 48px;
+    padding: 3px 11px 6px;
+  }
+  .hx-deed-list b {
+    font-size: 14px;
+  }
+  .hx-deed-list span {
+    font-size: 11.5px;
+    line-height: 1.2;
+  }
+  .hx-deed-list i {
+    top: 3px;
+    font-size: 11.5px;
+  }
+}

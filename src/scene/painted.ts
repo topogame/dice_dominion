@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import type { PlayerColor } from '../types/GameTypes';
 
 /** Where each kingdom's colour sits on the colour wheel, 0 to 1. */
-const HUE: Record<PlayerColor, number> = { blue: 0.61, yellow: 0.125, green: 0.33, red: 0.005 };
+const HUE: Record<PlayerColor, number> = { blue: 0.61, yellow: 0.125, green: 0.33, red: 0.005, purple: 0.76 };
 /** Gold has to be brighter than the blue it replaces to read as gold. */
-const LIFT: Record<PlayerColor, number> = { blue: 1, yellow: 1.55, green: 1.05, red: 1.1 };
+const LIFT: Record<PlayerColor, number> = { blue: 1, yellow: 1.55, green: 1.05, red: 1.1, purple: 1 };
 
 /** Turns the colours a model was painted in for one kingdom into another's. */
 export interface Repaint {

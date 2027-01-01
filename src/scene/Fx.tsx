@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { fx, useGame } from '../state/game';
 import { cellToWorld } from '../theme';
+import { HEX } from '../config';
 
 const RINGS = 16;
 const RING_LIFE = 0.5;
@@ -135,6 +136,8 @@ export function Effects() {
     () =>
       fx.on((e) => {
         const t = clock.current;
+        // The hex map throws its own sparks: hex/BattleFx.
+        if (HEX && (e.type === 'burst' || e.type === 'clash')) return;
         if (e.type === 'land') {
           const i = nextRing.current++ % RINGS;
           const mesh = rings.current[i];
@@ -175,7 +178,8 @@ export function Effects() {
           const { canvas, map } = labelMats[i];
           const ctx = canvas.getContext('2d')!;
           ctx.clearRect(0, 0, LABEL_W, LABEL_H);
-          ctx.font = '84px "IM Fell English SC", Georgia, serif';
+          // The hex sample speaks Turkish, and the old-style face has no Turkish letters.
+          ctx.font = HEX ? '700 78px "Spectral", Georgia, serif' : '84px "IM Fell English SC", Georgia, serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.lineJoin = 'round';

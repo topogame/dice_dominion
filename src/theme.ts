@@ -1,14 +1,21 @@
+import { HEX } from './config';
+import { HEX_COLS, HEX_ROWS } from './core/HexGrid';
 import type { PlayerColor } from './types/GameTypes';
 
 /** Board dimensions (mirrors shared/src/game.ts). */
-export const COLS = 24;
-export const ROWS = 12;
+export const COLS = HEX ? HEX_COLS : 24;
+export const ROWS = HEX ? HEX_ROWS : 12;
+
+/** Width of a hex from side to side, in world units; rows lie closer together, as the points interlock. */
+export const HEX_W = 1.6;
+export const HEX_ROW = (HEX_W * Math.sqrt(3)) / 2;
 
 /** Extra decorative land around the playable grid, in tiles. */
 export const MARGIN = 2.8;
 
 /** World-space centre of a grid cell. Tile tops sit at y = 0. */
 export function cellToWorld(x: number, y: number): [number, number] {
+  if (HEX) return [(x + (y % 2 ? 0.5 : 0) - (COLS - 1) / 2) * HEX_W, (y - (ROWS - 1) / 2) * HEX_ROW];
   return [x - COLS / 2 + 0.5, y - ROWS / 2 + 0.5];
 }
 
@@ -26,6 +33,7 @@ export const KINGDOMS: Record<PlayerColor, KingdomMeta> = {
   yellow: { name: 'Yellow Empire', short: 'Yellow', color: '#f0b030', ui: '#c89a3c' },
   green: { name: 'Green Alliance', short: 'Green', color: '#46a84a', ui: '#5a7a3a' },
   red: { name: 'Red Dynasty', short: 'Red', color: '#d9452f', ui: '#a83a2c' },
+  purple: { name: 'Barbarians', short: 'Barbarian', color: '#9a4ce0', ui: '#6d4592' },
 };
 
 /** Design tokens from the wood / parchment / brass handoff. */

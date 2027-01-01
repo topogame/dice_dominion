@@ -7,6 +7,8 @@ import avatarBlue from './art/avatar-blue.webp';
 import avatarYellow from './art/avatar-yellow.webp';
 import avatarGreen from './art/avatar-green.webp';
 import avatarRed from './art/avatar-red.webp';
+import shieldPurple from './art/shield-purple.webp';
+import avatarPurple from './art/avatar-purple.webp';
 import medallion from './art/medallion.webp';
 
 /**
@@ -18,6 +20,7 @@ export const KINGDOM_ART: Record<PlayerColor, { shield: string; avatar: string }
   yellow: { shield: shieldYellow, avatar: avatarYellow },
   green: { shield: shieldGreen, avatar: avatarGreen },
   red: { shield: shieldRed, avatar: avatarRed },
+  purple: { shield: shieldPurple, avatar: avatarPurple },
 };
 
 export const MEDALLION_ART = medallion;

@@ -1,8 +1,13 @@
 import { useSyncExternalStore } from 'react';
+import { HEX } from '../config';
+import { useSettings } from '../settings';
+import { Music } from './music';
+import { MAP } from '../core/maps';
 import { RECIPES, type PlayOptions, type SoundName } from './recipes';
 
 const STORAGE_KEY = 'dice-dominion.sound';
-const MASTER_LEVEL = 0.85;
+/** Louder inside the phone app: a small speaker swallows the low half of the music and the drums. */
+const MASTER_LEVEL = typeof window !== 'undefined' && 'ReactNativeWebView' in window ? 1.5 : 0.85;
 
 /** Shortest gap between two plays of the same sound, so a burst of events does not pile up. */
 const MIN_GAP: Partial<Record<SoundName, number>> = {
@@ -21,14 +26,35 @@ function storedPreference(): boolean {
   }
 }
 
+/** Safari's say over how a page shares the speaker. Only iPhones, iPads and Macs have it. */
+const session = () => (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+
+/**
+ * On an iPhone the silent switch at the side mutes a page's sounds unless the page says that
+ * it plays media. With the sound off in the game, the player's own music is left alone.
+ */
+function claimSpeaker(on: boolean) {
+  try {
+    const s = session();
+    if (s) s.type = on ? 'playback' : 'ambient';
+  } catch {
+    // An older Safari: the switch then decides.
+  }
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private sfx: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private music: Music | null = null;
   private lastPlayed = new Map<SoundName, number>();
   private listeners = new Set<() => void>();
   private on = storedPreference();
+  private check: ReturnType<typeof setTimeout> | undefined;
+  /** The sound was found not to flow: the next touch builds it anew. */
+  private broken = false;
+  private gone = false;
 
   get enabled() {
     return this.on;
@@ -39,13 +65,57 @@ class SoundEngine {
    * so this is called from the first pointer or key event.
    */
   unlock() {
-    if (!this.ctx) this.build();
-    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+    if (!this.ctx || this.broken) this.build();
+    // A phone call leaves the sound 'interrupted', which is no better than suspended.
+    else if (this.ctx.state !== 'running') this.wake(this.ctx);
+    else return;
+    this.listen();
+  }
+
+  /** The game went out of sight or came back. */
+  private away(hidden: boolean) {
+    // The page and the phone app both tell; once is enough.
+    if (!this.ctx || hidden === this.gone) return;
+    this.gone = hidden;
+    if (hidden) {
+      clearTimeout(this.check);
+      void this.ctx.suspend().catch(() => {});
+      return;
+    }
+    // An iPhone may have closed the way to the speaker meanwhile, while still calling it open.
+    if (session()) this.build();
+    else this.wake(this.ctx);
+    this.listen(3);
+  }
+
+  private wake(ctx: AudioContext) {
+    void ctx.resume().catch(() => {});
+  }
+
+  /** Makes sure that sound really flows; builds it anew if not, by itself (`tries`) or at the next touch. */
+  private listen(tries = 0) {
+    clearTimeout(this.check);
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const before = ctx.currentTime;
+    this.check = setTimeout(() => {
+      if (ctx !== this.ctx) return;
+      if (document.hidden) return this.listen(tries);
+      this.broken = !(ctx.state === 'running' && ctx.currentTime > before);
+      if (this.broken && tries > 0) {
+        this.build();
+        this.listen(tries - 1);
+      }
+    }, 900);
   }
 
   private build() {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
+    const first = !this.ctx;
+    void this.ctx?.close().catch(() => {});
+    this.broken = false;
+    claimSpeaker(this.on);
     const ctx = new Ctor();
 
     // Everything passes through one limiter so overlapping sounds cannot clip.
@@ -70,6 +140,22 @@ class SoundEngine {
     this.sfx = sfx;
     this.analyser = analyser;
     this.startAmbience(ctx, master);
+    if (HEX) {
+      this.music = new Music(ctx, master, useSettings.getState().music, this.music?.stop());
+    }
+    if (ctx.state !== 'running') this.wake(ctx);
+    if (!first) return;
+    useSettings.subscribe((s, was) => {
+      if (s.music !== was.music) this.music?.setOn(s.music);
+    });
+    // Silent while the game is out of sight. The phone app says so itself as well.
+    document.addEventListener('visibilitychange', () => this.away(document.hidden));
+    window.addEventListener('dd-away', (e) => this.away((e as CustomEvent<boolean>).detail));
+  }
+
+  /** Brings in the war drums, 0..1. */
+  stir(heat: number) {
+    this.music?.stir(heat);
   }
 
   /** A quiet bed of wind and running water under the whole match. */
@@ -104,8 +190,24 @@ class SoundEngine {
       lfo.start();
     };
 
-    layer('lowpass', 420, 0.5, 0.05, 0.07, 0.6); // wind
-    layer('bandpass', 1500, 0.6, 0.022, 0.31, 0.35); // river
+    if (MAP.id === 'frost') {
+      layer('lowpass', 420, 0.5, 0.05, 0.07, 0.6);
+      // A cold wind that whistles round the crags.
+      layer('bandpass', 620, 3.5, 0.05, 0.11, 0.95);
+      layer('bandpass', 940, 6, 0.03, 0.17, 1);
+    } else if (MAP.id === 'ash') {
+      // The mountain grumbles, the river of fire seethes.
+      layer('lowpass', 110, 0.8, 0.13, 0.05, 0.8);
+      layer('bandpass', 420, 0.7, 0.03, 0.23, 0.6);
+      layer('highpass', 3200, 0.5, 0.012, 1.7, 0.9);
+    } else if (MAP.id === 'steppe') {
+      // Wind in long grass.
+      layer('lowpass', 420, 0.5, 0.05, 0.07, 0.6);
+      layer('bandpass', 2300, 0.5, 0.03, 0.13, 0.9);
+    } else {
+      layer('lowpass', 420, 0.5, 0.05, 0.07, 0.6); // wind
+      layer('bandpass', 1500, 0.6, 0.022, 0.31, 0.35); // river
+    }
   }
 
   play(name: SoundName, options: PlayOptions = {}) {
@@ -126,6 +228,7 @@ class SoundEngine {
       // Not being able to remember the choice is not worth an error.
     }
     if (this.ctx && this.master) {
+      claimSpeaker(on);
       this.master.gain.setTargetAtTime(on ? MASTER_LEVEL : 0, this.ctx.currentTime, 0.04);
     }
     this.listeners.forEach((l) => l());

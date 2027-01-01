@@ -24,10 +24,23 @@ export type SoundName =
   | 'castleHit'
   | 'castleFall'
   | 'chest'
+  | 'charge'
+  | 'lances'
+  | 'volley'
+  | 'blast'
+  | 'shatter'
+  | 'cheer'
+  | 'firework'
   | 'turn'
   | 'yourTurn'
   | 'victory'
-  | 'defeat';
+  | 'defeat'
+  | 'warhorn'
+  | 'omen'
+  | 'sling'
+  | 'arrows'
+  | 'icebreak'
+  | 'roar';
 
 export interface PlayOptions {
   /** 0..1 scale on loudness (and, for knocks, on weight). */
@@ -262,6 +275,62 @@ export const RECIPES: Record<SoundName, (bus: Bus, t: number, strength: number) 
     return 2;
   },
 
+  /** A squad charges: hooves gathering speed. */
+  charge: (bus, t, s) => {
+    let at = t;
+    for (let i = 0; i < 15; i++) {
+      const k = i / 14;
+      tone(bus, at, { from: 118 + (i % 3) * 14, to: 52, decay: 0.07, gain: (0.13 + 0.2 * k) * s });
+      noise(bus, at, { filter: 'lowpass', from: 620, to: 240, decay: 0.045, gain: (0.07 + 0.1 * k) * s });
+      at += 0.062 - 0.022 * k;
+    }
+    return 0.8;
+  },
+
+  /** Lances break on shields: a crack, a clang, a heavy thud, and splinters coming down. */
+  lances: (bus, t, s) => {
+    tone(bus, t, { from: 120, to: 38, decay: 0.34, gain: 0.52 * s });
+    noise(bus, t, { filter: 'highpass', from: 2400, decay: 0.05, gain: 0.4 * s });
+    noise(bus, t, { filter: 'bandpass', from: 1500, to: 500, q: 0.9, decay: 0.16, gain: 0.42 * s });
+    [0, 0.055, 0.105].forEach((d, i) => {
+      ring(bus, t + d, 920 + i * 210, 0.5, 0.1 * s, [1, 1.59, 2.31, 2.93]);
+      noise(bus, t + d, { filter: 'bandpass', from: 2700 - i * 500, q: 1.3, decay: 0.045, gain: 0.26 * s });
+    });
+    for (let i = 0; i < 6; i++) tone(bus, t + 0.32 + Math.random() * 0.45, { from: 900 + Math.random() * 700, to: 500, decay: 0.03, gain: 0.05 * s });
+    return 0.9;
+  },
+
+  /** Flaming bolts leave together. */
+  volley: (bus, t, s) => {
+    for (let i = 0; i < 4; i++) noise(bus, t + i * 0.05, { filter: 'bandpass', from: 500, to: 1900 - i * 200, q: 1.3, attack: 0.07, decay: 0.32, gain: 0.26 * s });
+    noise(bus, t + 0.1, { filter: 'lowpass', from: 380, to: 160, attack: 0.1, decay: 0.45, gain: 0.2 * s });
+    return 0.7;
+  },
+
+  /** An explosion against stone. */
+  blast: (bus, t, s) => {
+    tone(bus, t, { from: 105, to: 30, decay: 0.75, gain: 0.6 * s });
+    noise(bus, t, { filter: 'lowpass', from: 1500, to: 110, decay: 0.8, gain: 0.5 * s });
+    for (let i = 0; i < 6; i++) noise(bus, t + 0.18 + Math.random() * 0.6, { filter: 'bandpass', from: 500 + Math.random() * 900, q: 1.7, decay: 0.05, gain: 0.12 * s });
+    return 1.1;
+  },
+
+  /** The losing die breaks. */
+  shatter: (bus, t, s) => {
+    noise(bus, t, { filter: 'highpass', from: 3400, decay: 0.05, gain: 0.26 * s });
+    for (let i = 0; i < 7; i++) ring(bus, t + i * 0.022 + Math.random() * 0.02, 2100 + Math.random() * 2300, 0.13, 0.045 * s, [1, 1.7]);
+    return 0.35;
+  },
+
+  /** The winners raise their lances: a short horn call over a shout. */
+  cheer: (bus, t, s) => {
+    horn(bus, t, D4, 0.16, 0.1 * s);
+    horn(bus, t + 0.15, G4, 0.16, 0.11 * s);
+    horn(bus, t + 0.3, D5, 0.5, 0.11 * s);
+    [520, 760, 1100].forEach((f) => noise(bus, t + 0.05, { filter: 'bandpass', from: f, to: f * 1.15, q: 4, attack: 0.12, decay: 0.55, gain: 0.13 * s }));
+    return 0.85;
+  },
+
   /** A treasure chest opened: a quick run of bright bells. */
   chest: (bus, t, s) => {
     [D5, FS5, A5, D6, A5 * 1.5].forEach((f, i) => bell(bus, t + i * 0.06, f, 0.5, 0.1 * s));
@@ -272,6 +341,13 @@ export const RECIPES: Record<SoundName, (bus: Bus, t: number, strength: number) 
   turn: (bus, t, s) => {
     horn(bus, t, D4 / 2, 0.32, 0.07 * s);
     return 0.35;
+  },
+
+  /** A rocket opens high over the board: a soft thump, then a crackle. */
+  firework: (bus, t, s) => {
+    tone(bus, t, { from: 120, decay: 0.35, gain: 0.16 * s });
+    for (let i = 0; i < 9; i++) noise(bus, t + 0.1 + Math.random() * 0.55, { filter: 'bandpass', from: 2600 + Math.random() * 2600, decay: 0.03, gain: 0.05 * s });
+    return 0.8;
   },
 
   /** Your turn: a two-note horn call, a fifth apart. */
@@ -287,6 +363,58 @@ export const RECIPES: Record<SoundName, (bus: Bus, t: number, strength: number) 
     [D5, FS5, A5].forEach((f) => horn(bus, t + 0.66, f, 1.3, 0.085 * s));
     [D6, B5, D6].forEach((f, i) => bell(bus, t + 0.7 + i * 0.14, f, 0.9, 0.07 * s));
     return 2.1;
+  },
+
+  /** Barbarians: a great horn, cracked and low, answered by another. */
+  warhorn: (bus, t, s) => {
+    for (const [f, at, len, g] of [[D4 / 4, 0, 0.9, 0.2], [D4 / 4 * 1.012, 0, 0.9, 0.16], [F4 / 4, 0.75, 1.3, 0.22], [F4 / 4 * 0.988, 0.75, 1.3, 0.16], [A4 / 4, 0.8, 1.2, 0.1]] as const) horn(bus, t + at, f, len, g * s);
+    [0.05, 0.42, 0.8, 1.1].forEach((at) => tone(bus, t + at, { from: 92, to: 44, decay: 0.3, gain: 0.3 * s }));
+    return 2.1;
+  },
+
+  /** The land is about to strike: a rumble from below. */
+  omen: (bus, t, s) => {
+    tone(bus, t, { from: 52, to: 38, attack: 0.3, decay: 1.5, gain: 0.34 * s });
+    noise(bus, t, { filter: 'lowpass', from: 90, to: 220, attack: 0.5, decay: 1.3, gain: 0.4 * s });
+    horn(bus, t + 0.25, D4 / 2, 1.1, 0.06 * s);
+    horn(bus, t + 0.25, (D4 / 2) * 1.06, 1.1, 0.05 * s);
+    return 1.9;
+  },
+
+  /** A stone-thrower lets go: ropes groan, the arm knocks against its bar, the load howls away. */
+  sling: (bus, t, s) => {
+    tone(bus, t, { from: 110, to: 190, attack: 0.1, decay: 0.16, gain: 0.12 * s });
+    tone(bus, t + 0.16, { from: 150, to: 48, decay: 0.2, gain: 0.5 * s });
+    noise(bus, t + 0.16, { filter: 'bandpass', from: 700, to: 300, q: 1.2, decay: 0.12, gain: 0.4 * s });
+    noise(bus, t + 0.2, { filter: 'bandpass', from: 380, to: 1500, q: 1.6, attack: 0.16, decay: 0.4, gain: 0.3 * s });
+    return 0.9;
+  },
+
+  /** Arrows striking shields and ground, one after another. */
+  arrows: (bus, t, s) => {
+    for (let i = 0; i < 9; i++) {
+      const at = t + i * 0.022 + Math.random() * 0.03;
+      tone(bus, at, { from: 420 + Math.random() * 260, to: 130, decay: 0.05, gain: 0.16 * s });
+      noise(bus, at, { filter: 'bandpass', from: 1700 + Math.random() * 1400, q: 1.4, decay: 0.04, gain: 0.22 * s });
+    }
+    return 0.5;
+  },
+
+  /** Ice cracks along its length and gives way. */
+  icebreak: (bus, t, s) => {
+    for (let i = 0; i < 7; i++) noise(bus, t + i * 0.07 + Math.random() * 0.03, { filter: 'highpass', from: 2600 + Math.random() * 1800, decay: 0.04, gain: 0.3 * s });
+    tone(bus, t + 0.1, { from: 900, to: 260, decay: 0.3, gain: 0.08 * s });
+    ring(bus, t + 0.45, 1500, 0.5, 0.06 * s, [1, 1.47, 2.09, 2.83]);
+    noise(bus, t + 0.5, { filter: 'lowpass', from: 900, to: 200, attack: 0.05, decay: 0.7, gain: 0.4 * s });
+    return 1.4;
+  },
+
+  /** A dragon overhead: a long rough cry and the beat of its wings. */
+  roar: (bus, t, s) => {
+    for (const d of [1, 1.03, 0.5]) tone(bus, t, { from: 130 * d, to: 58 * d, attack: 0.12, decay: 1.2, gain: 0.2 * s });
+    noise(bus, t, { filter: 'bandpass', from: 420, to: 170, q: 1.1, attack: 0.14, decay: 1.2, gain: 0.55 * s });
+    for (const d of [0.1, 0.55, 1, 1.45]) noise(bus, t + d, { filter: 'lowpass', from: 260, to: 90, attack: 0.08, decay: 0.22, gain: 0.4 * s });
+    return 2;
   },
 
   /** The match is lost: a slow minor descent. */

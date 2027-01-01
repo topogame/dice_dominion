@@ -14,7 +14,7 @@ export const KNIGHT_SCALE = 0.37;
 export const TEAMS: PlayerColor[] = ['blue', 'yellow', 'green', 'red'];
 
 /** Hue of each kingdom's cloth, in degrees. The model ships in red. */
-const TEAM_HUE: Record<PlayerColor, number> = { blue: 216, yellow: 46, green: 128, red: 357 };
+const TEAM_HUE: Record<PlayerColor, number> = { blue: 216, yellow: 46, green: 128, red: 357, purple: 275 };
 const SOURCE_HUE = 357;
 
 // The knight is textured from a palette of 8x4 gradient swatches.

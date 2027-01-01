@@ -26,10 +26,17 @@ export interface GridCell {
   type: CellType;
   ownerId: string | null;  // Player ID, 'rebel' or null
   isCastle: boolean;
+  /** What kind of squad stands here; none given means ordinary riders. */
+  kind?: UnitKind;
 }
 
+/** Hex map: riders for one point; archers strike from two tiles away, guards hold, engines break walls. */
+export type UnitKind = 'rider' | 'archer' | 'guard' | 'siege';
+
 // Player colors
-export type PlayerColor = 'blue' | 'red' | 'green' | 'yellow';
+export type KingdomColor = 'blue' | 'red' | 'green' | 'yellow';
+/** Purple are the barbarians, who have neither castle nor turn of their own among the kingdoms. */
+export type PlayerColor = KingdomColor | 'purple';
 
 // Bonus types
 export type BonusType = 'defense' | 'attack' | 'speed' | 'bridge';
@@ -47,13 +54,15 @@ export interface PlayerState {
   displayName: string;
   color: PlayerColor;
   castleHP: number;           // 0-4
-  castleMaxHP: 4;
+  castleMaxHP: number;
   castleFirstDamageTurn: number | null;
   castlePosition: Position;   // Top-left corner of 2x2 castle
   activeBonuses: ActiveBonus[];
   isAlive: boolean;
   isConnected: boolean;
   unitCount: number;
+  /** Castles this kingdom has brought down; each one adds to its attacks on the hex map. */
+  conquests?: number;
   level: number;
 }
 
@@ -96,6 +105,39 @@ export interface GameState {
 
   rebelSpawnCountdown: number;
   winner: string | null;
+
+  // ── Hex map only ──
+  /** The seats played by people; everybody else is the computer's. */
+  people?: string[];
+  /** Where the dice come from: a seed that moves on with every throw, so a match can be played again exactly. */
+  seed?: number;
+  /** The barbarians, when the match has them. */
+  raid?: RaidState | null;
+  /** What the land is about to do. */
+  hazard?: HazardState | null;
+  /** The tiles the squads of this throw can be set on: none lies further than a day's march from what was held before it. */
+  reach?: Record<string, true> | null;
+  /** This turn's first blow has been struck; this turn's second throw has been taken. */
+  struck?: boolean;
+  rerolled?: boolean;
+  /** The battle of the campaign this is, or the day of a daily one. */
+  quest?: string | null;
+}
+
+/** The barbarians: a band rides in at a gate on the board's edge at the end of turn `turn`. */
+export interface RaidState {
+  turn: number;
+  gate: number;
+  /** Bands that have come so far. */
+  bands: number;
+  /** It is the barbarians' move. */
+  acting: boolean;
+}
+
+/** Tiles that will be struck at the end of turn `turn`. */
+export interface HazardState {
+  turn: number;
+  cells: Position[];
 }
 
 // Player actions
@@ -114,6 +156,7 @@ export const PlayerColors: Record<PlayerColor, number> = {
   red: 0xff4444,
   green: 0x44cc44,
   yellow: 0xffcc00,
+  purple: 0x9a4ce0,
 };
 
 export const TerrainColors = {

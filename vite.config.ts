@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // Whole matches are played out; the machine that publishes the site is slower than this one.
+    testTimeout: 60000,
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
   },
 });

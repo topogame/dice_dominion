@@ -7,3 +7,4 @@ coverage/
 
 # Working pictures: the concept image, crops sent to the model generator, comparisons
 reference/
+__pycache__/

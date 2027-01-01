@@ -15,16 +15,19 @@ export interface CombatResult {
 
 /**
  * Given raw dice rolls and bonus flags, compute the combat result.
- * Tie goes to defender.
+ * Tie goes to defender. `support` is what the attacker's neighbouring squads add, `cover` what the
+ * defender has on top of the die.
  */
 export function resolveCombatRolls(
   attackerRoll: number,
   defenderRoll: number,
   hasAttackBonus: boolean,
-  hasDefenseBonus: boolean
+  hasDefenseBonus: boolean,
+  support = 0,
+  cover = 0
 ): CombatResult {
-  const attackBonus = hasAttackBonus ? 1 : 0;
-  const defenseBonus = hasDefenseBonus ? 1 : 0;
+  const attackBonus = (hasAttackBonus ? 1 : 0) + support;
+  const defenseBonus = (hasDefenseBonus ? 1 : 0) + cover;
   const finalAttackerRoll = attackerRoll + attackBonus;
   const finalDefenderRoll = defenderRoll + defenseBonus;
   const isTie = finalAttackerRoll === finalDefenderRoll;
@@ -50,6 +53,10 @@ export interface CombatOutcome {
   newCastleHP?: number;
   unitCaptured?: boolean;
   attackerDestroyed?: boolean;
+  /** Struck down from afar: nobody takes the tile. */
+  unitShot?: boolean;
+  /** A shot from afar that did not hit. */
+  missed?: boolean;
 }
 
 /**

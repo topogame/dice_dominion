@@ -22,6 +22,7 @@ export function placeUnit(
 
   cell.type = 'unit';
   cell.ownerId = currentPlayerId;
+  delete cell.kind;
   gameState.players[currentPlayerId].unitCount++;
 
   return { chestCollected, chestBonusType };

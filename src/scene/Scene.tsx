@@ -21,6 +21,7 @@ import { Dice } from './Dice';
 import { Chests, Effects, Shaker } from './Fx';
 import { Decor } from './Decor';
 import { Sky } from './Sky';
+import { ReadySignal } from './ReadySignal';
 import { MAP_TYPE, POST_FX } from '../config';
 import { useGame } from '../state/game';
 import { cellToWorld } from '../theme';
@@ -189,32 +190,6 @@ function Lights() {
       <directionalLight position={[12, 9, -14]} intensity={0.9} color="#8ec5ff" />
     </>
   );
-}
-
-/**
- * Reports once the scene is really on screen. The GPU compiles shaders in the
- * background for several seconds after the first draw calls, and until a
- * program is linked its objects are simply missing, so counting frames is not enough.
- */
-function ReadySignal({ onReady }: { onReady: () => void }) {
-  const frames = useRef(0);
-  const settled = useRef(0);
-  const done = useRef(false);
-
-  useFrame(({ gl }) => {
-    if (done.current) return;
-    frames.current++;
-    // `isReady` exists on three's program wrapper but is missing from its type definitions.
-    const programs = (gl.info.programs ?? []) as unknown as { isReady(): boolean }[];
-    const compiled = frames.current > 3 && programs.length > 0 && programs.every((p) => p.isReady());
-    settled.current = compiled ? settled.current + 1 : 0;
-    // A few steady frames after the last program links, or a generous timeout.
-    if (settled.current >= 4 || frames.current > 900) {
-      done.current = true;
-      onReady();
-    }
-  });
-  return null;
 }
 
 export function Scene({ onReady }: { onReady: () => void }) {

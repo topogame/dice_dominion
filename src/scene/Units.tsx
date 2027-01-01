@@ -316,7 +316,7 @@ function Army({ figure, knight }: { figure: Figure; knight?: Knight }) {
     const t = state.clock.elapsedTime;
     clock.current = t;
     const alive = new Set<string>();
-    const counts: Record<PlayerColor, number> = { blue: 0, yellow: 0, green: 0, red: 0 };
+    const counts: Record<PlayerColor, number> = { blue: 0, yellow: 0, green: 0, red: 0, purple: 0 };
     let total = 0;
 
     /** Writes the figure whose transform is in `unitMatrix`. `flash` brightens it towards white. */
